@@ -16,9 +16,13 @@ code instead of session tokens.
 ## One-time setup
 
 1. **Pick the host.** Any https domain you control, for example
-   `petpal.example.com`. It only has to serve one static file.
+   `link.<your-domain>`. The ready-made static site is in `link-host/`
+   (assetlinks.json, a `/reset` fallback page for links opened outside the
+   app, and Cloudflare Pages headers). Deploy it as described in
+   `link-host/README.md`.
 2. **Serve `https://<host>/.well-known/assetlinks.json`** with
-   `Content-Type: application/json`, over https with no redirects:
+   `Content-Type: application/json`, over https with no redirects
+   (`link-host/.well-known/assetlinks.json`, with the fingerprints filled in):
 
    ```json
    [
@@ -57,7 +61,40 @@ code instead of session tokens.
    `verified`. To retry: `adb shell pm verify-app-links --re-verify com.petpal.app`.
 
 The email template must keep using `{{ .ConfirmationURL }}` (the default),
-which redirects to `https://<host>/reset?code=...`.
+which redirects to `https://<host>/reset?code=...`. The PetPal template is
+`petpal-supabase/supabase/templates/recovery.html` (used locally through
+`config.toml`). On the hosted project paste it into Authentication > Emails >
+Reset Password, subject `Resetează parola PetPal`.
+
+## Email delivery (custom SMTP)
+
+Supabase's built-in mailer only delivers to members of the Supabase
+organization and a few emails per hour, so pilot users never get the reset
+email without custom SMTP.
+
+1. **Resend** (free tier: 3,000 emails/month, 100/day): create an account,
+   Domains > Add domain (use a subdomain such as `mail.<your-domain>` to keep
+   the root domain's reputation separate), and add the DNS records it shows
+   (SPF/MX on `send.mail...`, DKIM `resend._domainkey...`). With Cloudflare
+   DNS the "Auto configure" button adds them. Wait until the domain is
+   Verified. Add a DMARC record if the domain has none:
+   `_dmarc.<your-domain>  TXT  "v=DMARC1; p=none;"`.
+2. Resend > API Keys > create a key with "Sending access" only, limited to
+   that domain.
+3. **Supabase dashboard** > Authentication > Emails > SMTP Settings > Enable
+   custom SMTP:
+   - Sender email `noreply@mail.<your-domain>`, sender name `PetPal`
+   - Host `smtp.resend.com`, port `465`, username `resend`, password = the
+     API key
+4. Authentication > Rate Limits: raise "emails sent per hour" from the
+   custom-SMTP default (30) only if the pilot needs it.
+5. Test: in the app, Forgot password with an address outside the Supabase
+   team. The email should arrive within a minute and not in Spam. Check
+   Resend > Emails for the delivery status if it does not.
+
+With SMTP working, email confirmation on sign-up can be turned back on
+(Authentication > Sign In / Providers > Email > Confirm email), which the
+pilot postponed until now.
 
 ## Cold start
 
