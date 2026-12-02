@@ -1,0 +1,83 @@
+name: Backup database
+
+# Daily backup of the hosted Supabase database (all rows of public, private,
+# auth and storage, plus Storage files when the keys are set). The Free plan
+# has no backups of its own. The backup is encrypted with BACKUP_PASSPHRASE
+# and kept as a workflow artifact. Read-only on the database.
+# Restore steps: docs/DATABASE_BACKUPS.md.
+on:
+  schedule:
+    - cron: '17 2 * * *' # 02:17 UTC, about 04:17 in Romania
+  workflow_dispatch:
+
+concurrency:
+  group: backup-db
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Check the secrets
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          missing=0
+          [ -n "$SUPABASE_DB_URL" ] || { echo "::error::Add the SUPABASE_DB_URL repository secret (docs/DEPLOY_DATABASE.md)."; missing=1; }
+          [ -n "$BACKUP_PASSPHRASE" ] || { echo "::error::Add the BACKUP_PASSPHRASE repository secret (docs/DATABASE_BACKUPS.md)."; missing=1; }
+          exit $missing
+      - name: Install PostgreSQL 17 client
+        run: |
+          sudo apt-get install -y -q postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -q postgresql-client-17
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+      - name: Back up
+        id: backup
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          name="petpal-db-$(date -u +%Y-%m-%dT%H%M%SZ)"
+          petpal-supabase/scripts/backup-db.sh "$RUNNER_TEMP/$name"
+          # A backup without users or profiles means something went wrong.
+          grep -qE '^auth\.users\|[1-9]' "$RUNNER_TEMP/$name/manifest.txt" || { echo "::error::Backup has no auth.users rows."; exit 1; }
+          grep -qE '^public\.profiles\|[1-9]' "$RUNNER_TEMP/$name/manifest.txt" || { echo "::error::Backup has no profiles rows."; exit 1; }
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+      - name: Encrypt
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+          NAME: ${{ steps.backup.outputs.name }}
+        run: |
+          mkdir -p out
+          tar -C "$RUNNER_TEMP" -czf - "$NAME" |
+            gpg --batch --yes --pinentry-mode loopback --passphrase-fd 3 \
+              --symmetric --cipher-algo AES256 -o "out/$NAME.tar.gz.gpg" 3<<<"$BACKUP_PASSPHRASE"
+          rm -rf "$RUNNER_TEMP/$NAME"
+          # Prove the file decrypts before keeping it.
+          gpg --batch --pinentry-mode loopback --passphrase-fd 3 -d "out/$NAME.tar.gz.gpg" 3<<<"$BACKUP_PASSPHRASE" |
+            tar -tzf - | grep -q "$NAME/data.sql"
+          ls -lh out
+      - name: Pick how long to keep it
+        id: keep
+        run: |
+          # Sundays and manual runs: 90 days (the most GitHub allows). Other days: 35.
+          if [ "$(date -u +%u)" = 7 ] || [ "${{ github.event_name }}" = workflow_dispatch ]; then
+            echo "days=90" >> "$GITHUB_OUTPUT"
+          else
+            echo "days=35" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.backup.outputs.name }}
+          path: out/${{ steps.backup.outputs.name }}.tar.gz.gpg
+          retention-days: ${{ steps.keep.outputs.days }}
+          compression-level: 0
+          if-no-files-found: error

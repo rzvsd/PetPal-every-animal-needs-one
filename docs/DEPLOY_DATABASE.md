@@ -34,3 +34,5 @@ Actions → **Deploy database** → **Run workflow**. With "Only list pending
 migrations" ticked it changes nothing and prints what would be applied.
 
 Locally: `SUPABASE_DB_URL=... petpal-supabase/scripts/deploy-migrations.sh --dry-run`.
+
+Backups and restoring: [DATABASE_BACKUPS.md](DATABASE_BACKUPS.md).
