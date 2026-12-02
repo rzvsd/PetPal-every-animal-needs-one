@@ -7,10 +7,14 @@
 --    so problems in the pilot are seen without a phone in hand.
 
 -- 1. City and area: at most 100 characters (the app's own limit).
+-- Values saved before the limit are shortened first; otherwise every later
+-- update of such a profile (language, notifications, typing) would fail.
+update public.profiles set city = left(city, 100) where char_length(city) > 100;
+update public.profiles set coarse_area = left(coarse_area, 100) where char_length(coarse_area) > 100;
 alter table public.profiles add constraint profiles_city_length
-  check (city is null or char_length(city) <= 100) not valid;
+  check (city is null or char_length(city) <= 100);
 alter table public.profiles add constraint profiles_coarse_area_length
-  check (coarse_area is null or char_length(coarse_area) <= 100) not valid;
+  check (coarse_area is null or char_length(coarse_area) <= 100);
 
 -- Raised before the constraints so the app can show a readable message.
 create or replace function public.guard_profile_place()

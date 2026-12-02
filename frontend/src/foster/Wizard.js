@@ -169,8 +169,9 @@ export function CaseWizard({ item, transfer, template, organizations = [], onClo
     const { traits, ...payload } = data;
     try {
       await fosterRpc('save_foster_case', { case_id_input: caseId, animal_id_input: animalId, data_input: payload });
-      await fosterRpc('save_animal_care_traits', { animal_id_input: animalId, traits_input: traits });
+      // The case now points to this photo, even if the next call fails.
       uploads.keep([data.photo]);
+      await fosterRpc('save_animal_care_traits', { animal_id_input: animalId, traits_input: traits });
       onSaved(caseId);
     }
     catch (failure) { setError(friendlyError(failure, t)); }
