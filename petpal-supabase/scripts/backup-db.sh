@@ -37,8 +37,6 @@ fi
 managed=(auth.schema_migrations storage.migrations storage.buckets_vectors storage.vector_indexes)
 excluded=()
 for t in "${managed[@]}"; do excluded+=(--exclude-table-data="$t"); done
-managed_sql="$(printf "'%s'," "${managed[@]}")"
-managed_sql="${managed_sql%,}"
 
 echo "Dumping data..."
 pg_dump "$SUPABASE_DB_URL" --data-only --no-owner --no-privileges \
@@ -60,14 +58,9 @@ echo "Writing manifest..."
   psql_db -At -c "select name from supabase_migrations.schema_migrations order by version"
   echo
   echo "# rows per table (schema.table|rows), checked by restore-db.sh"
-  # Exact counts. The database is small; this stays fast.
-  psql_db -At -F'|' -c "
-    select format('%I.%I', n.nspname, c.relname),
-           (xpath('/row/n/text()', query_to_xml(format('select count(*) as n from %I.%I', n.nspname, c.relname), false, true, '')))[1]::text
-    from pg_class c join pg_namespace n on n.oid = c.relnamespace
-    where c.relkind in ('r', 'p') and n.nspname in ('public', 'private', 'auth', 'storage')
-      and format('%I.%I', n.nspname, c.relname) not in ($managed_sql)
-    order by 1"
+  # Counted from data.sql itself (one line per row in COPY text format), so
+  # they match the dump's snapshot even while the app keeps writing.
+  awk '/^COPY /{t=$2; n=0; on=1; next} on && /^\\\.$/{print t "|" n; on=0; next} on{n++}' "$out/data.sql" | sort
 } > "$out/manifest.txt"
 
 psql_db -A -F'|' -c "select jobname, schedule, active, command from cron.job order by jobname" \

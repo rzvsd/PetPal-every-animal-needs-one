@@ -61,9 +61,10 @@ jobs:
             gpg --batch --yes --pinentry-mode loopback --passphrase-fd 3 \
               --symmetric --cipher-algo AES256 -o "out/$NAME.tar.gz.gpg" 3<<<"$BACKUP_PASSPHRASE"
           rm -rf "$RUNNER_TEMP/$NAME"
-          # Prove the file decrypts before keeping it.
+          # Prove the file decrypts before keeping it. grep reads the whole listing
+          # (no -q), so tar and gpg never hit a broken pipe under pipefail.
           gpg --batch --pinentry-mode loopback --passphrase-fd 3 -d "out/$NAME.tar.gz.gpg" 3<<<"$BACKUP_PASSPHRASE" |
-            tar -tzf - | grep -q "$NAME/data.sql"
+            tar -tzf - | grep -F "$NAME/data.sql" >/dev/null
           ls -lh out
       - name: Pick how long to keep it
         id: keep
