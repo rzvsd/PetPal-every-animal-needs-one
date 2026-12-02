@@ -229,7 +229,12 @@ export async function signOutOfSupabase() {
   if (!isSupabaseConfigured) return;
 
   const { error } = await supabase.auth.signOut();
-  if (error) throw error;
+  if (!error) return;
+  // Signing out must work without a connection too (a borrowed or shared
+  // phone): the server could not be told, so forget the session on this
+  // device anyway. Nothing on the phone can use it after that.
+  if (typeof supabase.auth._removeSession !== 'function') throw error;
+  await supabase.auth._removeSession();
 }
 
 export async function completeSupabaseProfile({
@@ -300,6 +305,10 @@ export async function loadSupabaseConversationTyping(conversationId) {
   return { isTyping: row === true, updatedAt: null };
 }
 
+// The profile's own limits; a longer value would leave a new account without
+// a profile.
+const clip = (value, max) => (typeof value === 'string' ? value.trim().slice(0, max) : value);
+
 export async function signUpWithSupabase({
   email,
   password,
@@ -314,6 +323,9 @@ export async function signUpWithSupabase({
     throw new Error('Supabase is not configured.');
   }
 
+  displayName = clip(displayName, 80);
+  city = clip(city, 100);
+  coarseArea = clip(coarseArea, 100);
   // Consent travels in the sign-up metadata so onboarding can finish on first
   // sign-in when email confirmation delays the session.
   const { data, error } = await supabase.auth.signUp({
@@ -488,10 +500,12 @@ async function completeOnboardingFromSignUp(authUser) {
   const { data, error } = await supabase.from('profiles').select('id').eq('id', authUser.id).maybeSingle();
   if (error) throw error;
   if (data) return;
+  // Trimmed to the profile's limits, so an over-long value typed at sign-up
+  // cannot leave the account without a profile.
   await completeSupabaseProfile({
-    displayName: metadata.display_name,
-    city: metadata.city,
-    coarseArea: metadata.coarse_area,
+    displayName: clip(metadata.display_name, 80),
+    city: clip(metadata.city, 100),
+    coarseArea: clip(metadata.coarse_area, 100),
     ageConfirmed: metadata.age_confirmed === true,
     termsAccepted: metadata.terms_accepted === true,
   });
@@ -628,6 +642,14 @@ function getSafeStorageFileName(file) {
 
 // Returns the storage path (<ownerId>/<animalId>/<file>). Foster records store
 // this path; the database accepts only the uploader's own files.
+// Removes photos this person uploaded but never kept (an abandoned wizard).
+export async function removeSupabaseAnimalPhotos(paths) {
+  const list = (paths || []).filter(Boolean);
+  if (!list.length) return;
+  const { error } = await supabase.storage.from('animal-photos').remove(list);
+  if (error) throw error;
+}
+
 export async function uploadSupabaseAnimalPhotoPath({ ownerId, animalId, file }) {
   if (!ownerId || !animalId || !file) {
     throw new Error('Missing animal photo upload details.');

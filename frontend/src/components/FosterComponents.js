@@ -5,7 +5,7 @@ import { useApp } from '../context/AppContext';
 import { friendlyError } from '../services/errors';
 import { useBackHandler } from '../navigation/backNavigation';
 import { animalPhotoUrl, uploadSupabaseAnimalPhotoPath } from '../services/supabaseApi';
-import { prepareImageForUpload } from '../services/imageUpload';
+import { photoFailureMessage, photoNotAllowed, prepareImageForUpload } from '../services/imageUpload';
 import { useDiscardGuard } from './FormGuard';
 import { motionSpring, useReducedPetMotion } from './Motion';
 
@@ -137,9 +137,9 @@ export function FosterPhotoField({ value, onChange, itemId }) {
   const upload = async event => {
     const file = event.target.files?.[0];
     if (!file) return;
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024) {
-      setError('JPEG, PNG, WebP · maximum 10 MB');
-      uploadInput.current?.setCustomValidity('JPEG, PNG, WebP · maximum 10 MB'); return;
+    if (photoNotAllowed(file)) {
+      setError(t('fx.photoRules'));
+      uploadInput.current?.setCustomValidity(t('fx.photoRules')); return;
     }
     setPreview(URL.createObjectURL(file));
     setBusy(true); setUploading(true); setError('');
@@ -149,7 +149,7 @@ export function FosterPhotoField({ value, onChange, itemId }) {
       const photo = await prepareImageForUpload(file);
       onChange(await uploadSupabaseAnimalPhotoPath({ ownerId: user.id, animalId: itemId, file: photo }));
     } catch (failure) {
-      const message = friendlyError(failure, t);
+      const message = photoFailureMessage(failure, t);
       setError(message); uploadInput.current?.setCustomValidity(message);
     }
     finally { setBusy(false); setUploading(false); }

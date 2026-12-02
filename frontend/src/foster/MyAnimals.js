@@ -27,8 +27,8 @@ export default function MyAnimals({ data, onOpenPlacement, onOpenCase, onOpenHom
   const coming = data.placements.filter(p => p.status === 'RESERVED');
   const inCare = data.placements.filter(p => p.status === 'IN_CARE');
   const looking = data.myCases.filter(c => ['ACTIVE', 'PAUSED'].includes(c.status) && !c.placed);
-  const hasAnything = coming.length || inCare.length || looking.length || data.placedElsewhere.length || data.finished.length
-    || data.finishedElsewhere.length;
+  const hasAnything = Boolean(coming.length || inCare.length || looking.length || data.placedElsewhere.length || data.finished.length
+    || data.finishedElsewhere.length);
 
   const placementRow = p => {
     const badges = [];

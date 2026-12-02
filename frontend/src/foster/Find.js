@@ -16,6 +16,7 @@ export default function Find({ data, onOpenCase, onOpenHome, onPostAnimal, onOff
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState([]);
   const [page, setPage] = useState(0);
+  const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState({ rows: [], count: 0, loading: true, error: '' });
   const species = filters.includes('DOG') && !filters.includes('CAT') ? 'DOG' : filters.includes('CAT') && !filters.includes('DOG') ? 'CAT' : '';
 
@@ -27,7 +28,7 @@ export default function Find({ data, onOpenCase, onOpenHome, onPostAnimal, onOff
       .then(value => { if (!cancelled) setResult(current => ({ rows: page ? [...current.rows, ...value.rows] : value.rows, count: value.count, loading: false, error: '' })); })
       .catch(error => { if (!cancelled) setResult({ rows: [], count: 0, loading: false, error: friendlyError(error, t) }); }), 200);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [type, query, species, filters, page, data.saved, t, user.id]);
+  }, [type, query, species, filters, page, data.saved, t, user.id, attempt]);
 
   const change = setter => value => { setter(value); setPage(0); };
   const filterOptions = [['DOG', t('fx.dogs'), Dog], ['CAT', t('fx.cats'), Cat],
@@ -43,12 +44,15 @@ export default function Find({ data, onOpenCase, onOpenHome, onPostAnimal, onOff
       <div className="fx-filters"><Choices label={t('care.filters')} multiple value={filters} onChange={change(setFilters)} options={filterOptions} /></div>
     </div>
 
-    {result.error && <Notice tone="error">{result.error}</Notice>}
+    {result.error && result.rows.length > 0 && <Notice tone="error">{result.error}</Notice>}
     <AnimatePresence mode="wait">
       <motion.div key={`${type}-${species}-${filters.join()}`} variants={listMotion} initial="hidden" animate="show" style={{ marginTop: 16 }}
         className={type === 'animals' ? 'fx-grid' : 'fx-stack'}>
         {result.loading && !result.rows.length ? [0, 1, 2, 3].map(i => <div key={i} className="fx-skeleton" style={{ height: type === 'animals' ? 220 : 96 }} />)
-          : !result.rows.length ? <div style={{ gridColumn: '1 / -1' }}>{query.trim() || filters.length
+          : !result.rows.length ? <div style={{ gridColumn: '1 / -1' }}>{result.error
+            // A failed load is not an empty list: say what happened and offer another try.
+            ? <Empty art="paw" title={result.error}><Button variant="secondary" onClick={() => setAttempt(value => value + 1)}>{t('readiness.retry')}</Button></Empty>
+            : query.trim() || filters.length
             ? <Empty art="dog" title={t('fx.nothingFound')}><Button variant="secondary" onClick={() => { setQuery(''); setFilters([]); setPage(0); }}>{t('fx.clearSearch')}</Button></Empty>
             : type === 'animals'
               ? <Empty art="dog" title={t('fx.noAnimalsListed')} text={t('fx.noAnimalsListedHint')}>

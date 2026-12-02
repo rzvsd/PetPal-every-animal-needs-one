@@ -5,7 +5,7 @@ import { useApp } from '../context/AppContext';
 import { friendlyError } from '../services/errors';
 import { fosterRpc, loadFosterPlacement } from '../services/fosterApi';
 import { animalPhotoUrl, uploadSupabaseAnimalPhotoPath } from '../services/supabaseApi';
-import { prepareImageForUpload } from '../services/imageUpload';
+import { photoFailureMessage, photoNotAllowed, prepareImageForUpload } from '../services/imageUpload';
 import { CareFacts } from './Find';
 import { Button, Card, Celebrate, Choices, ConfirmSheet, Field, Journey, Notice, Photo, Screen, SectionTitle, Sheet, TaskCheck, fmt, itemMotion, listMotion } from './ui';
 import { dueLabel } from './Today';
@@ -181,10 +181,10 @@ export default function AnimalStory({ id, data, onBack, onChanged, onOpenChat, o
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024) { setNotice('JPEG, PNG, WebP · max 10 MB'); return; }
+    if (photoNotAllowed(file)) { setNotice(t('fx.photoRules')); return; }
     setPhotoBusy(true);
     try { setNotePhoto(await uploadSupabaseAnimalPhotoPath({ ownerId: user.id, animalId: p.animal_id, file: await prepareImageForUpload(file) })); }
-    catch (failure) { setNotice(friendlyError(failure, t)); }
+    catch (failure) { setNotice(photoFailureMessage(failure, t)); }
     finally { setPhotoBusy(false); }
   };
   const addNote = async () => {
