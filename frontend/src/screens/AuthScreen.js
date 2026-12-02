@@ -95,21 +95,21 @@ export default function AuthScreen() {
       <form className="pp-auth-form" onSubmit={submit} noValidate>
         <AnimatePresence initial={false}>
           {register && <motion.div key="identity" className="pp-auth-group" {...expand}>
-            <TextField label={t('profile.displayName')} value={form.displayName} error={errors.displayName} autoComplete="name"
+            <TextField label={t('profile.displayName')} value={form.displayName} error={errors.displayName} autoComplete="name" maxLength={80}
               onChange={event => update('displayName', event.target.value)} />
             <div className="pp-auth-pair">
-              <TextField label={t('profile.city')} value={form.city} error={errors.city} autoComplete="address-level2"
+              <TextField label={t('profile.city')} value={form.city} error={errors.city} autoComplete="address-level2" maxLength={100}
                 onChange={event => update('city', event.target.value)} />
-              <TextField label={t('profile.coarseArea')} value={form.coarseArea} autoComplete="address-level3"
+              <TextField label={t('profile.coarseArea')} value={form.coarseArea} autoComplete="address-level3" maxLength={100}
                 onChange={event => update('coarseArea', event.target.value)} />
             </div>
           </motion.div>}
         </AnimatePresence>
 
-        <TextField label={t('profile.email')} type="email" inputMode="email" autoComplete="email" autoCapitalize="none"
+        <TextField label={t('profile.email')} type="email" inputMode="email" autoComplete="email" autoCapitalize="none" maxLength={254}
           value={form.email} error={errors.email} placeholder={t('auth.emailPlaceholder')} onChange={event => update('email', event.target.value)} />
         {!reset && <TextField label={t('auth.password')} type="password" autoComplete={register ? 'new-password' : 'current-password'}
-          value={form.password} error={errors.password} hint={register ? t('auth.passwordHint') : undefined}
+          value={form.password} error={errors.password} maxLength={72} hint={register ? t('auth.passwordHint') : undefined}
           onChange={event => update('password', event.target.value)} />}
         {!register && <button type="button" className="pp-auth-link" onClick={() => { setMode(reset ? 'login' : 'reset'); setErrors({}); }}>
           {t(reset ? 'auth.backToLogin' : 'auth.forgotPassword')}</button>}

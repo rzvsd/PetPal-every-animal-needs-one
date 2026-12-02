@@ -144,6 +144,8 @@ export const serverErrorsRo = {
   'Report details are too long': 'Detaliile raportului sunt prea lungi.',
   'You cannot review your own foster home': 'Nu îți poți lăsa recenzie propriei case.',
   'Reviews open only after the animal spent 48 hours in care': 'Recenzia se poate lăsa doar după ce animalul a stat 48 de ore în grijă.',
+  'City and area can be at most 100 characters': 'Orașul și zona pot avea cel mult 100 de caractere.',
+  'Password cannot be longer than 72 characters': 'Parola poate avea cel mult 72 de caractere.',
   'Your name must be between 1 and 80 characters': 'Numele trebuie să aibă între 1 și 80 de caractere.',
   // Supabase Auth
   'Invalid login credentials': 'Emailul sau parola nu sunt corecte.',

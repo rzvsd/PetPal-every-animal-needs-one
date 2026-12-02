@@ -155,6 +155,9 @@ export function AppProvider({ children }) {
     }
     return result || path;
   }, [lang]);
+  // For the start-up effect, which must not run again when the language changes.
+  const tRef = useRef(t);
+  tRef.current = t;
 
   const toggleLang = () => setLang(l => l === 'en' ? 'ro' : 'en');
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
@@ -245,6 +248,21 @@ export function AppProvider({ children }) {
 
       setAuthLoading(true);
       setBackendStatus({ loading: true, message: null });
+
+      // Web build: an expired or already used reset link comes back as
+      // ?error_description=... on the app's own address. Say so instead of
+      // showing the sign-in screen as if nothing happened. (The phone reads
+      // its App Link in handleRecoveryLink.)
+      if (!Capacitor.isNativePlatform() && typeof window !== 'undefined') {
+        try {
+          const here = new URL(window.location.href);
+          const hash = new URLSearchParams(here.hash.replace(/^#/, ''));
+          if (here.searchParams.get('error_description') || hash.get('error_description')) {
+            setAuthError(tRef.current('auth.resetLinkInvalid'));
+            window.history.replaceState(window.history.state, '', here.pathname);
+          }
+        } catch { /* An unreadable address is simply ignored. */ }
+      }
 
       try {
         // An unreachable backend otherwise keeps the loading screen up for a long time.

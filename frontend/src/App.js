@@ -22,10 +22,11 @@ import './App.css';
 import { introSeen } from './screens/introSeen';
 import { dismissTopLayer } from './navigation/backNavigation';
 import { isProductionBuild, isSupabaseConfigured } from './services/supabaseClient';
+import { setErrorScreen } from './services/errorReporting';
 
 function AppContent() {
   const { activeTab, setActiveTab, authLoading, authRequired, t, handlePaymentReturn, handleRecoveryLink, passwordRecovery, dataSource,
-    backendStatus, refreshSupabaseData, requestedConversation, user } = useApp();
+    backendStatus, refreshSupabaseData, requestedConversation, user, signOut } = useApp();
   const [environment, setEnvironment] = useState(null);
   // The film plays on the first start only; later starts open straight into the app.
   const [introDone, setIntroDone] = useState(introSeen);
@@ -40,6 +41,9 @@ function AppContent() {
       setEnvironment(null);
     }
   }, [authRequired]);
+
+  // Error reports say which screen the person was on.
+  useEffect(() => { setErrorScreen(`${environment || 'none'}:${activeTab}`); }, [environment, activeTab]);
 
   const enterEnvironment = useCallback((nextEnvironment) => {
     setEnvironment(nextEnvironment);
@@ -172,7 +176,11 @@ function AppContent() {
             <Suspended suspension={user.suspension} />
           ) : backendStatus.message === 'readiness.loadError' ? (
             <div role="alert" className="pp-state"><Empty art="paw" title={t('readiness.loadError')}
-              action={<Button busy={backendStatus.loading} onClick={() => refreshSupabaseData().catch(() => {})}>{t('readiness.retry')}</Button>} /></div>
+              action={<>
+                <Button busy={backendStatus.loading} onClick={() => refreshSupabaseData().catch(() => {})}>{t('readiness.retry')}</Button>
+                {/* If the account itself cannot load, retrying forever is no way out. */}
+                <Button variant="quiet" disabled={backendStatus.loading} onClick={signOut}>{t('profile.signOut')}</Button>
+              </>} /></div>
           ) : !environment ? (
             MATCH_ENABLED ? <Doors onSelect={enterEnvironment} /> : null
           ) : (

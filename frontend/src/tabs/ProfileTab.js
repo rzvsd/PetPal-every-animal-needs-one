@@ -79,9 +79,9 @@ function ProfileSheet({ draft, t, onChange, onClose, onSave, busy, error }) {
       <Button className="ui-grow" busy={busy} onClick={onSave}>{t('profile.saveChanges')}</Button></>}>
       {draft && <>
         <p className="ui-small">{t('profile.editProfileDesc')}</p>
-        <TextField label={t('profile.displayName')} value={draft.displayName} disabled={busy} onChange={event => onChange({ displayName: event.target.value })} />
-        <TextField label={t('profile.city')} value={draft.city} disabled={busy} onChange={event => onChange({ city: event.target.value })} />
-        <TextField label={t('profile.coarseArea')} value={draft.coarseArea} disabled={busy} onChange={event => onChange({ coarseArea: event.target.value })} />
+        <TextField label={t('profile.displayName')} value={draft.displayName} disabled={busy} maxLength={80} onChange={event => onChange({ displayName: event.target.value })} />
+        <TextField label={t('profile.city')} value={draft.city} disabled={busy} maxLength={100} onChange={event => onChange({ city: event.target.value })} />
+        <TextField label={t('profile.coarseArea')} value={draft.coarseArea} disabled={busy} maxLength={100} onChange={event => onChange({ coarseArea: event.target.value })} />
         {error && <Notice tone="error">{error}</Notice>}
       </>}
     </FilterSheet>
@@ -118,7 +118,7 @@ function AnimalSheet({ draft, t, onChange, onClose, onSave, onDelete, busy, erro
           </label>
         </div>
         {localPreview && <p className="ui-small">{t('motion.photoPreview')}</p>}
-        <TextField label={t('profile.name')} value={draft.name} disabled={busy} onChange={event => onChange({ name: event.target.value })} />
+        <TextField label={t('profile.name')} value={draft.name} disabled={busy} maxLength={80} onChange={event => onChange({ name: event.target.value })} />
         <fieldset className="pp-fieldset"><legend className="ui-field-label">{t('profile.species')}</legend>
           <Segment label={t('profile.species')} value={draft.species} onChange={species => onChange({ species })}
             options={[['DOG', t('common.dog')], ['CAT', t('common.cat')]]} /></fieldset>

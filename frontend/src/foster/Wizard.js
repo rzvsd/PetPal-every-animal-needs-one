@@ -1,11 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Camera, Cat, Dog, Minus, Plus } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { friendlyError } from '../services/errors';
 import { fosterRpc } from '../services/fosterApi';
-import { animalPhotoUrl, uploadSupabaseAnimalPhotoPath } from '../services/supabaseApi';
-import { prepareImageForUpload } from '../services/imageUpload';
+import { animalPhotoUrl, removeSupabaseAnimalPhotos, uploadSupabaseAnimalPhotoPath } from '../services/supabaseApi';
+import { photoFailureMessage, photoNotAllowed, prepareImageForUpload } from '../services/imageUpload';
 import { motionSpring, useReducedPetMotion } from '../components/Motion';
 import { useDiscardGuard } from '../components/FormGuard';
 import { Button, Card, Choices, Field, Notice, Photo, Screen, fmt } from './ui';
@@ -19,6 +19,22 @@ export function Toggle({ label, description, value, onChange, disabled = false }
   </button>;
 }
 
+// Photos uploaded while a wizard is open but not kept when it closes (the
+// wizard was abandoned, or the photo was changed) are removed again, so they
+// do not stay in storage with nothing pointing to them.
+function useWizardUploads() {
+  const uploaded = useRef(new Set());
+  const kept = useRef(new Set());
+  useEffect(() => () => {
+    const orphans = [...uploaded.current].filter(path => !kept.current.has(path));
+    removeSupabaseAnimalPhotos(orphans).catch(() => {});
+  }, []);
+  return {
+    track: path => { if (path) uploaded.current.add(path); return path; },
+    keep: paths => { kept.current = new Set(paths.filter(Boolean)); },
+  };
+}
+
 export function PhotoPicker({ value, itemId, onChange }) {
   const { t, user } = useApp();
   const [preview, setPreview] = useState('');
@@ -27,10 +43,10 @@ export function PhotoPicker({ value, itemId, onChange }) {
   const pick = async event => {
     const file = event.target.files?.[0];
     if (!file) return;
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024) { setError('JPEG, PNG, WebP · max 10 MB'); return; }
+    if (photoNotAllowed(file)) { setError(t('fx.photoRules')); return; }
     setPreview(URL.createObjectURL(file)); setBusy(true); setError('');
     try { onChange(await uploadSupabaseAnimalPhotoPath({ ownerId: user.id, animalId: itemId, file: await prepareImageForUpload(file) })); }
-    catch (failure) { setError(friendlyError(failure, t)); setPreview(''); }
+    catch (failure) { setError(photoFailureMessage(failure, t)); setPreview(''); }
     finally { setBusy(false); }
   };
   const shown = preview || animalPhotoUrl(value);
@@ -95,8 +111,9 @@ export function CaseWizard({ item, transfer, template, organizations = [], onClo
   // species, cover, care answers) and clears what is about this one animal.
   const [data, setData] = useState(() => (item ? caseToData(item) : template ? { ...caseToData(template), name: '', photo: '',
     medicalNeeds: '', status: 'ACTIVE', expectedUpdatedAt: null } : { ...caseToData({ care_traits: transfer?.care_traits, age_months: transfer?.age_months, size_label: transfer?.size_label, breed: transfer?.breed }), name: transfer?.name || '', species: transfer?.species || 'DOG',
-    photo: transfer?.photo || '', city: user.city || '', status: 'ACTIVE' }));
+    photo: transfer?.photo || '', city: (user.city || '').slice(0, 100), status: 'ACTIVE' }));
   const [step, setStep] = useState(0);
+  const uploads = useWizardUploads();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [dirty, setDirty] = useState(false);
@@ -107,7 +124,7 @@ export function CaseWizard({ item, transfer, template, organizations = [], onClo
   const steps = [
     <><h2>{t('fx.caseStep1')}</h2>
       {transfer && <Notice>{t('care.transferHint')}</Notice>}
-      <PhotoPicker value={data.photo} itemId={animalId} onChange={value => field('photo', value)} />
+      <PhotoPicker value={data.photo} itemId={animalId} onChange={value => field('photo', uploads.track(value))} />
       <Field label={t('fx.animalName')}><input className="fx-input" maxLength={80} value={data.name} onChange={event => field('name', event.target.value)} /></Field>
       {!locked && <Choices label={t('care.species')} value={data.species} onChange={value => field('species', value)} columns={2}
         options={[['DOG', t('fx.dog'), Dog], ['CAT', t('fx.cat'), Cat]]} />}</>,
@@ -153,6 +170,7 @@ export function CaseWizard({ item, transfer, template, organizations = [], onClo
     try {
       await fosterRpc('save_foster_case', { case_id_input: caseId, animal_id_input: animalId, data_input: payload });
       await fosterRpc('save_animal_care_traits', { animal_id_input: animalId, traits_input: traits });
+      uploads.keep([data.photo]);
       onSaved(caseId);
     }
     catch (failure) { setError(friendlyError(failure, t)); }
@@ -170,12 +188,13 @@ export function HomeWizard({ home, onClose, onSaved }) {
   const [homeId] = useState(() => home?.id || crypto.randomUUID());
   const firstName = (user.displayName || '').split(' ')[0];
   const housingMatch = home ? housingOptions(t).find(([, label]) => label === home.housing_type)?.[0] : 'FLAT';
-  const [data, setData] = useState(() => ({ name: home?.name || fmt(t('fx.homeNameDefault'), { name: firstName }), city: home?.city || user.city || '',
-    area: home?.area || user.coarseArea || '', capacity: home?.capacity || 1, dogCapacity: home?.dog_capacity ?? '', catCapacity: home?.cat_capacity ?? '',
+  const [data, setData] = useState(() => ({ name: home?.name || fmt(t('fx.homeNameDefault'), { name: firstName }), city: home?.city || (user.city || '').slice(0, 100),
+    area: home?.area || (user.coarseArea || '').slice(0, 100), capacity: home?.capacity || 1, dogCapacity: home?.dog_capacity ?? '', catCapacity: home?.cat_capacity ?? '',
     availability: home?.availability || 'AVAILABLE', published: home ? home.published : true, species: home?.species || ['DOG', 'CAT'],
     bio: home?.bio || '', housing: housingMatch || '', housingType: home?.housing_type || '', experience: home?.experience || '',
     website: home?.website || '', photos: home?.photos || [], expectedUpdatedAt: home?.updated_at || null }));
   const [step, setStep] = useState(0);
+  const uploads = useWizardUploads();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [dirty, setDirty] = useState(false);
@@ -198,7 +217,7 @@ export function HomeWizard({ home, onClose, onSaved }) {
       <Field label={t('fx.availability')}><Choices label={t('fx.availability')} value={data.availability} columns={3} onChange={value => field('availability', value)}
         options={[['AVAILABLE', t('fx.availableYes')], ['LIMITED', t('fx.availableLimited')], ['UNAVAILABLE', t('fx.availableNo')]]} /></Field></>,
     <><h2>{t('fx.homeStep3')}</h2>
-      <PhotoPicker value={data.photos[0]} itemId={homeId} onChange={value => field('photos', [value, ...data.photos.slice(1)])} />
+      <PhotoPicker value={data.photos[0]} itemId={homeId} onChange={value => field('photos', [uploads.track(value), ...data.photos.slice(1)])} />
       <Choices label={t('care.housing')} value={data.housing} columns={3} onChange={value => { field('housing', value); field('housingType', housingOptions(t).find(([key]) => key === value)[1]); }}
         options={housingOptions(t)} />
       <Field label={t('fx.experience')}><textarea className="fx-input" maxLength={2000} value={data.experience} onChange={event => field('experience', event.target.value)} /></Field>
@@ -214,7 +233,7 @@ export function HomeWizard({ home, onClose, onSaved }) {
   const finish = async () => {
     setBusy(true); setError('');
     const { housing, ...payload } = data;
-    try { await fosterRpc('save_foster_home', { home_id_input: homeId, data_input: payload }); onSaved(homeId); }
+    try { await fosterRpc('save_foster_home', { home_id_input: homeId, data_input: payload }); uploads.keep(data.photos); onSaved(homeId); }
     catch (failure) { setError(friendlyError(failure, t)); }
     finally { setBusy(false); }
   };

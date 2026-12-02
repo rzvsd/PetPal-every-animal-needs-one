@@ -24,7 +24,7 @@ export default function NewPassword() {
         <p className="ui-lede">{t('auth.newPasswordLede')}</p>
       </header>
       <form className="pp-auth-form" onSubmit={submit} noValidate>
-        <TextField label={t('auth.newPassword')} type="password" autoComplete="new-password" autoFocus
+        <TextField label={t('auth.newPassword')} type="password" autoComplete="new-password" autoFocus maxLength={72}
           value={password} error={error} hint={t('auth.passwordHint')} onChange={event => { setPassword(event.target.value); setError(''); }} />
         {authError && <Notice tone="error">{authError}</Notice>}
         <Button type="submit" block busy={authLoading}>{t('auth.savePassword')}</Button>
