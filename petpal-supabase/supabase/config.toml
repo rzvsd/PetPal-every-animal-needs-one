@@ -227,7 +227,9 @@ otp_length = 6
 # Number of seconds before the email OTP expires (defaults to 1 hour).
 otp_expiry = 3600
 
-# Use a production-ready SMTP server
+# Use a production-ready SMTP server. The hosted project uses Resend
+# (smtp.resend.com, port 465, user "resend", password = Resend API key), set in
+# the dashboard: Authentication > Emails > SMTP Settings. See docs/auth-app-links.md.
 # [auth.email.smtp]
 # enabled = true
 # host = "smtp.sendgrid.net"
@@ -236,6 +238,12 @@ otp_expiry = 3600
 # pass = "env(SENDGRID_API_KEY)"
 # admin_email = "admin@email.com"
 # sender_name = "Admin"
+
+# Password reset email. Mirror this in the hosted project: Authentication >
+# Emails > Reset Password (see docs/auth-app-links.md). Keep {{ .ConfirmationURL }}.
+[auth.email.template.recovery]
+subject = "Resetează parola PetPal"
+content_path = "./supabase/templates/recovery.html"
 
 # Uncomment to customize email template
 # [auth.email.template.invite]
