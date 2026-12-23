@@ -46,6 +46,7 @@ memory/
 test_reports/
 .codex-remote-attachments/
 .claude/launch.json
+.claude/settings.local.json
 
 # PetPal test-account logins (scripts/test-accounts)
 *.local.json
