@@ -72,7 +72,7 @@ android {
                 logger.warn("Release signing is not configured. APK/AAB output may be unsigned until frontend/android/keystore.properties or PETPAL_RELEASE_* env vars are provided.")
             }
             minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
 }

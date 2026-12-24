@@ -1,6 +1,7 @@
 import { defineConfig } from 'vitest/config';
 import { loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
 
 // The only variables the app may read. Values come from the shell or the .env
 // files and end up in the public bundle, so never add a secret here. A name
@@ -31,7 +32,7 @@ export default defineConfig(({ mode }) => {
   }
 
   return {
-    plugins: [react()],
+    plugins: [react(), tailwindcss()],
     base: `${publicUrl}/`,
     // Tests read the real process.env, so local .env files cannot change them.
     define: mode === 'test' ? {} : define,

@@ -33,7 +33,9 @@ export default function Launch({ onDone }) {
     return () => { clearTimeout(name); clearTimeout(end); window.removeEventListener('pointerdown', retry); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return <motion.div className="pp-launch" exit={{ opacity: 0, transition: { duration: 0.5 } }}>
+  // The outer box catches taps while the film fades out. Without it they would
+  // go through to the screen underneath.
+  return <div className="pp-launch-cover"><motion.div className="pp-launch" exit={{ opacity: 0, transition: { duration: 0.5 } }}>
     {!reduced && <video ref={video} className="pp-launch-film" src={FILM} muted playsInline preload="auto" onEnded={() => setNamed(true)} />}
     <div className="pp-launch-shade" />
     <motion.div className="pp-launch-name" initial={false} animate={named ? 'in' : 'out'}>
@@ -42,5 +44,5 @@ export default function Launch({ onDone }) {
       <motion.p variants={{ out: { opacity: 0, y: 16 }, in: { opacity: 1, y: 0 } }} transition={{ delay: 0.25, duration: 0.5 }}>{t('intro.tagline')}</motion.p>
     </motion.div>
     <button ref={skip} type="button" className="pp-launch-skip" onClick={finish}>{t('intro.skip')}</button>
-  </motion.div>;
+  </motion.div></div>;
 }

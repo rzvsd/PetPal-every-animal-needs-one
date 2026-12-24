@@ -1,6 +1,22 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+/* The three parts of Tailwind are imported without the cascade layers its docs
+   show, on purpose. CSS outside a layer always beats CSS inside one, so with
+   layers the reset below would remove every Tailwind padding and margin. It
+   also keeps the styles working on Android WebViews older than Chrome 99. */
+@import 'tailwindcss/theme.css';
+@import 'tailwindcss/preflight.css';
+@import 'tailwindcss/utilities.css';
+
+@theme {
+  --font-heading: 'Fraunces Variable', Georgia, serif;
+  --font-body: 'DM Sans Variable', system-ui, sans-serif;
+}
+
+/* Tailwind 4 changed these browser defaults. Keep the ones the app was
+   designed with. */
+*, ::before, ::after, ::backdrop, ::file-selector-button { border-color: #e5e7eb; }
+input, textarea { background-color: Field; }
+select { background-color: ButtonFace; }
+::placeholder { color: #9ca3af; }
 
 *, *::before, *::after {
   box-sizing: border-box;
