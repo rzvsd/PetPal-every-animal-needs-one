@@ -1,5 +1,5 @@
 // Foster experience copy: plain words for people who have never fostered.
-// {name}-style placeholders are filled by fmt() in src/foster/ui.js.
+// {name}-style placeholders are filled by fmt() in src/foster/ui.jsx.
 export const fosterExperience = {
   en: {
     tabToday: 'Today', tabFind: 'Find', tabMine: 'My animals',

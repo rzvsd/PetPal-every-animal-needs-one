@@ -12,7 +12,7 @@ test('reads every page past the first 25 rows', async () => {
 });
 
 test('one page is read once', async () => {
-  const load = jest.fn(pages(10));
+  const load = vi.fn(pages(10));
   const result = await allPages(load);
   expect(result.rows).toHaveLength(10);
   expect(load).toHaveBeenCalledTimes(1);
