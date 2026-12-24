@@ -34,14 +34,14 @@ Do not use `http://127.0.0.1:54321`, `localhost`, `10.0.2.2`, or demo login env 
 The production web build is guarded by:
 
 ```powershell
-cd "C:\BOTS\PetPal - every animal needs one\frontend"
+cd "D:\BOTS\PetPal - every animal needs one\frontend"
 npm run build:production
 ```
 
 For a local packaging smoke with no backend baked into the app:
 
 ```powershell
-cd "C:\BOTS\PetPal - every animal needs one\frontend"
+cd "D:\BOTS\PetPal - every animal needs one\frontend"
 npm run build:production:offline
 ```
 
@@ -73,7 +73,7 @@ and fill real values. Never commit the keystore or passwords.
 ## Build Release APK/AAB
 
 ```powershell
-cd "C:\BOTS\PetPal - every animal needs one\frontend"
+cd "D:\BOTS\PetPal - every animal needs one\frontend"
 npm run build:production
 npx cap sync android
 
@@ -88,7 +88,7 @@ $env:Path="$env:JAVA_HOME\bin;$env:ANDROID_HOME\platform-tools;$env:Path"
 Local unsigned/debug-signed verification only:
 
 ```powershell
-cd "C:\BOTS\PetPal - every animal needs one\frontend"
+cd "D:\BOTS\PetPal - every animal needs one\frontend"
 npm run build:production:offline
 npx cap sync android
 
@@ -108,7 +108,7 @@ frontend/android/app/build/outputs/bundle/release/
 
 ```powershell
 $adb="C:\Users\razva\AppData\Local\Android\Sdk\platform-tools\adb.exe"
-& $adb install -r "C:\BOTS\PetPal - every animal needs one\frontend\android\app\build\outputs\apk\release\app-release.apk"
+& $adb install -r "D:\BOTS\PetPal - every animal needs one\frontend\android\app\build\outputs\apk\release\app-release.apk"
 ```
 
 If the artifact is unsigned, use a signed APK/AAB before distributing.
