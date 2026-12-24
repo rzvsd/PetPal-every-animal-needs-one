@@ -6,6 +6,7 @@ import { DOG_BREEDS, CAT_BREEDS } from '../data/breeds';
 import { FilterSheet, Modal, SafetyMenu } from '../components/SharedComponents';
 import { friendlyError } from '../services/errors';
 import { useReducedPetMotion } from '../components/Motion';
+import { useCoverFocus } from '../components/coverFocus';
 import { useDiscardGuard } from '../components/FormGuard';
 import { loadMatchCandidates, findSocialWalkConversation, requestSocialWalk } from '../services/supabaseApi';
 import { useBackHandler } from '../navigation/backNavigation';
@@ -118,9 +119,11 @@ function ActionBar({ onLike, onPass, onSave, isSaved, busy, social, t }) {
 function MatchDetail({ candidate, t, onBack, onSafety, actions }) {
   const reduced = useReducedPetMotion();
   const { animal } = candidate;
+  const page = useRef(null);
   useBackHandler(true, onBack);
+  useCoverFocus(page);
   const reveal = { initial: reduced ? false : { opacity: 0, y: 12 }, animate: { opacity: 1, y: 0, transition: { duration: 0.28, ease, delay: 0.1 } } };
-  return <motion.section key="match-detail" data-testid="match-detail-screen" className="petpal-fullscreen pp-detail" aria-label={animal.name}
+  return <motion.section ref={page} tabIndex={-1} key="match-detail" data-testid="match-detail-screen" className="petpal-fullscreen pp-detail" aria-label={animal.name}
     initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.18 } }} transition={{ duration: 0.16 }}>
     <div className="ui-scroll">
       <motion.div layoutId={reduced ? undefined : `match-photo-${animal.id}`} className="pp-detail-hero" transition={springPage}>
