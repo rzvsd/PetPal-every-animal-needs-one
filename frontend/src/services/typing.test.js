@@ -1,10 +1,10 @@
 import { supabase } from './supabaseClient';
 import { loadSupabaseConversationTyping } from './supabaseApi';
 
-jest.mock('./supabaseClient', () => ({
+vi.mock('./supabaseClient', () => ({
   isSupabaseConfigured: true,
   demoSupabaseCredentials: {},
-  supabase: { rpc: jest.fn() },
+  supabase: { rpc: vi.fn() },
 }));
 
 const answer = data => supabase.rpc.mockResolvedValueOnce({ data, error: null });

@@ -1,14 +1,14 @@
 import { supabase } from './supabaseClient';
 import { isPasswordResetLink, openSupabaseRecoveryLink, passwordResetLink, requestSupabasePasswordReset } from './supabaseApi';
 
-jest.mock('./supabaseClient', () => ({
+vi.mock('./supabaseClient', () => ({
   authLinkHost: 'petpal.example.com',
   isSupabaseConfigured: true,
   demoSupabaseCredentials: {},
-  supabase: { auth: { exchangeCodeForSession: jest.fn(), setSession: jest.fn(), resetPasswordForEmail: jest.fn() } },
+  supabase: { auth: { exchangeCodeForSession: vi.fn(), setSession: vi.fn(), resetPasswordForEmail: vi.fn() } },
 }));
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => vi.clearAllMocks());
 
 test('the phone reset link is the https App Link', () => {
   expect(passwordResetLink()).toBe('https://petpal.example.com/reset');

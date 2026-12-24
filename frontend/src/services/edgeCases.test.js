@@ -3,17 +3,17 @@ import { signOutOfSupabase, signUpWithSupabase } from './supabaseApi';
 import { reportClientError } from './errorReporting';
 import { photoFailureMessage, photoNotAllowed, prepareImageForUpload } from './imageUpload';
 
-jest.mock('./supabaseClient', () => ({
+vi.mock('./supabaseClient', () => ({
   authLinkHost: '',
   isSupabaseConfigured: true,
   demoSupabaseCredentials: {},
   supabase: {
-    auth: { signOut: jest.fn(), _removeSession: jest.fn(), signUp: jest.fn(), getSession: jest.fn() },
-    rpc: jest.fn(),
+    auth: { signOut: vi.fn(), _removeSession: vi.fn(), signUp: vi.fn(), getSession: vi.fn() },
+    rpc: vi.fn(),
   },
 }));
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => vi.clearAllMocks());
 
 test('signing out without a connection still forgets the session on this device', async () => {
   supabase.auth.signOut.mockResolvedValue({ error: new TypeError('Failed to fetch') });
@@ -56,7 +56,7 @@ test('photos: only JPEG, PNG and WebP up to 10 MB', () => {
 });
 
 test('a damaged photo gets its own message', async () => {
-  global.createImageBitmap = jest.fn().mockRejectedValue(new Error('The source image could not be decoded.'));
+  global.createImageBitmap = vi.fn().mockRejectedValue(new Error('The source image could not be decoded.'));
   const failure = await prepareImageForUpload(new Blob(['x'])).catch(error => error);
   expect(failure.code).toBe('IMAGE_UNREADABLE');
   expect(photoFailureMessage(failure, key => key)).toBe('fx.photoUnreadable');

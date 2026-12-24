@@ -50,27 +50,25 @@ if (allowOfflineRelease && !supabaseUrl) {
   env.REACT_APP_SUPABASE_ANON_KEY = '';
 }
 
-const reactScripts = path.join(
-  process.cwd(),
-  'node_modules',
-  'react-scripts',
-  'bin',
-  'react-scripts.js',
-);
+const bin = (name, file) => path.join(process.cwd(), 'node_modules', name, 'bin', file);
 
-const result = spawnSync(process.execPath, [reactScripts, 'build'], {
-  stdio: 'inherit',
-  env,
-});
-
-if (result.error) {
-  console.error(result.error.message);
-  process.exit(1);
+function run(args) {
+  const result = spawnSync(process.execPath, args, { stdio: 'inherit', env });
+  if (result.error) {
+    console.error(result.error.message);
+    process.exit(1);
+  }
+  if (result.status !== 0) process.exit(result.status || 1);
 }
 
-if (result.status === 0) {
-  fs.writeFileSync(path.join(process.cwd(), 'build', 'petpal-build.json'), JSON.stringify({
-    profile: 'production', allowLocalDemo: false, backendConfigured: Boolean(supabaseUrl && supabaseAnonKey),
-  }));
-}
-process.exit(result.status || 0);
+// Gradle refuses a release without this file, so a failed build must not leave
+// an old one behind.
+const buildInfo = path.join(process.cwd(), 'build', 'petpal-build.json');
+fs.rmSync(buildInfo, { force: true });
+
+run([bin('eslint', 'eslint.js'), 'src']);
+run([bin('vite', 'vite.js'), 'build']);
+
+fs.writeFileSync(buildInfo, JSON.stringify({
+  profile: 'production', allowLocalDemo: false, backendConfigured: Boolean(supabaseUrl && supabaseAnonKey),
+}));

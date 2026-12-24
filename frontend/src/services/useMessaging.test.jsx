@@ -10,16 +10,16 @@ import {
   loadSupabaseConversationTyping,
 } from './supabaseApi';
 
-jest.mock('./supabaseClient', () => ({ supabase: { rpc: jest.fn(), from: jest.fn(), channel: jest.fn(), removeChannel: jest.fn() } }));
-jest.mock('./supabaseApi', () => ({
-  loadConversations: jest.fn(),
-  loadConversationMessages: jest.fn(),
-  sendSupabaseConversationMessage: jest.fn(),
-  setSupabaseConversationTyping: jest.fn(),
-  loadSupabaseConversationTyping: jest.fn(),
+vi.mock('./supabaseClient', () => ({ supabase: { rpc: vi.fn(), from: vi.fn(), channel: vi.fn(), removeChannel: vi.fn() } }));
+vi.mock('./supabaseApi', () => ({
+  loadConversations: vi.fn(),
+  loadConversationMessages: vi.fn(),
+  sendSupabaseConversationMessage: vi.fn(),
+  setSupabaseConversationTyping: vi.fn(),
+  loadSupabaseConversationTyping: vi.fn(),
 }));
-jest.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => false } }));
-jest.mock('@capacitor/app', () => ({ App: { addListener: jest.fn() } }));
+vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => false } }));
+vi.mock('@capacitor/app', () => ({ App: { addListener: vi.fn() } }));
 
 let root; let api; let rows; let host;
 function Harness({ accountId = 'alice', showTypingActivity = true, conversationIds = ['chat'] }) {
@@ -31,16 +31,16 @@ function Harness({ accountId = 'alice', showTypingActivity = true, conversationI
 
 beforeEach(async () => {
   global.IS_REACT_ACT_ENVIRONMENT = true;
-  localStorage.clear(); jest.clearAllMocks();
+  localStorage.clear(); vi.clearAllMocks();
   Object.defineProperty(global, 'crypto', { configurable: true, value: { randomUUID: () => 'request-uuid' } });
   loadConversations.mockImplementation(async ({ id }) => id ? [{ id, lastReadSequence: 0 }] : []);
   loadConversationMessages.mockResolvedValue([]);
   setSupabaseConversationTyping.mockResolvedValue(true);
   loadSupabaseConversationTyping.mockResolvedValue({ isTyping: false, updatedAt: null });
   supabase.rpc.mockResolvedValue({ data: [], error: null });
-  const channel = { on: jest.fn().mockReturnThis(), subscribe: jest.fn().mockReturnThis() };
+  const channel = { on: vi.fn().mockReturnThis(), subscribe: vi.fn().mockReturnThis() };
   supabase.channel.mockReturnValue(channel);
-  const query = { select: jest.fn().mockReturnThis(), eq: jest.fn().mockReturnThis(), single: jest.fn().mockResolvedValue({
+  const query = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), single: vi.fn().mockResolvedValue({
     data: { message_seq: 7, created_at: '2026-09-07T12:00:00Z' }, error: null,
   }) };
   supabase.from.mockReturnValue(query);
@@ -69,7 +69,7 @@ test('an inbox retry clears its own error without clearing a failed thread', asy
 });
 
 test('a successful inbox refresh preserves a draft storage error', async () => {
-  const failStorage = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota'); });
+  const failStorage = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota'); });
   try {
     await act(async () => { expect(api.saveDraft('chat', 'keep this')).toBe(false); });
     expect(api.chatError).toBe('readiness.storageFailed');
@@ -103,7 +103,7 @@ test('an accepted response completing after account switch cannot enter the new 
 });
 
 test('draft persistence failure stops sending before any server request', async () => {
-  const failStorage = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota'); });
+  const failStorage = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota'); });
   try {
     await expect(api.sendMessage('chat', 'do not lose me')).rejects.toThrow('readiness.storageFailed');
     expect(sendSupabaseConversationMessage).not.toHaveBeenCalled();
@@ -122,26 +122,26 @@ test('a later outgoing acceptance does not skip an earlier incoming message duri
 });
 
 test('typing activity starts immediately, refreshes while active, and stops after inactivity', async () => {
-  jest.useFakeTimers();
+  vi.useFakeTimers();
   try {
     await act(async () => api.openThread('chat'));
     await act(async () => api.startTyping('chat'));
     expect(setSupabaseConversationTyping).toHaveBeenLastCalledWith('chat', true);
 
-    await act(async () => { jest.advanceTimersByTime(2500); });
+    await act(async () => { vi.advanceTimersByTime(2500); });
     await act(async () => api.startTyping('chat'));
-    await act(async () => { jest.advanceTimersByTime(500); });
+    await act(async () => { vi.advanceTimersByTime(500); });
     expect(setSupabaseConversationTyping.mock.calls.filter(([, typing]) => typing)).toHaveLength(2);
 
-    await act(async () => { jest.advanceTimersByTime(2500); });
+    await act(async () => { vi.advanceTimersByTime(2500); });
     expect(setSupabaseConversationTyping).toHaveBeenLastCalledWith('chat', false);
   } finally {
-    jest.useRealTimers();
+    vi.useRealTimers();
   }
 });
 
 test('typing polling exposes only fresh activity for the active thread and expires it locally', async () => {
-  jest.useFakeTimers();
+  vi.useFakeTimers();
   try {
     loadSupabaseConversationTyping.mockResolvedValue({ isTyping: true, updatedAt: new Date().toISOString() });
     await act(async () => {
@@ -150,10 +150,10 @@ test('typing polling exposes only fresh activity for the active thread and expir
     });
     expect(api.typingByConversation.chat).toEqual(expect.objectContaining({ expiresAt: expect.any(Number) }));
 
-    await act(async () => { jest.advanceTimersByTime(6001); });
+    await act(async () => { vi.advanceTimersByTime(6001); });
     expect(api.typingByConversation).toEqual({});
   } finally {
-    jest.useRealTimers();
+    vi.useRealTimers();
   }
 });
 
@@ -230,7 +230,7 @@ test('stopping outgoing typing leaves an incoming typing indicator intact', asyn
 });
 
 test('typing polling stops in the background and ignores a late response until foregrounded', async () => {
-  jest.useFakeTimers();
+  vi.useFakeTimers();
   const previousVisibility = document.visibilityState;
   const pending = [];
   Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
@@ -244,7 +244,7 @@ test('typing polling stops in the background and ignores a late response until f
 
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
     await act(async () => document.dispatchEvent(new Event('visibilitychange')));
-    await act(async () => { jest.advanceTimersByTime(6001); });
+    await act(async () => { vi.advanceTimersByTime(6001); });
     expect(pending).toHaveLength(1);
 
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
@@ -255,7 +255,7 @@ test('typing polling stops in the background and ignores a late response until f
       await Promise.resolve();
     });
     expect(api.typingByConversation).toEqual({});
-    await act(async () => { jest.advanceTimersByTime(2000); });
+    await act(async () => { vi.advanceTimersByTime(2000); });
     expect(pending).toHaveLength(1);
     await act(async () => {
       pending.shift()({ isTyping: true, updatedAt: new Date().toISOString() });
@@ -264,6 +264,6 @@ test('typing polling stops in the background and ignores a late response until f
     expect(api.typingByConversation.chat).toEqual(expect.objectContaining({ expiresAt: expect.any(Number) }));
   } finally {
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: previousVisibility });
-    jest.useRealTimers();
+    vi.useRealTimers();
   }
 });

@@ -5,7 +5,7 @@ import { dismissTopLayer, useBackHandler } from './backNavigation';
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
 test('Back closes the top dialog before the detail and unregisters unmounted layers', () => {
-  const detailClose = jest.fn(); const dialogClose = jest.fn();
+  const detailClose = vi.fn(); const dialogClose = vi.fn();
   function Layers({ dialog }) {
     useBackHandler(true, detailClose);
     useBackHandler(dialog, dialogClose, 20);

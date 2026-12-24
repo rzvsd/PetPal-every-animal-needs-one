@@ -71,7 +71,7 @@ sections. Radii: 10–14 for fields, chips and buttons; 16–20 for thumbnails a
 tiles; 28 (`--pp-radius-xl`) for hero photos and sheets. Pills are for badges only.
 Touch targets are at least 44px.
 
-## Components (`frontend/src/ui/kit.js`)
+## Components (`frontend/src/ui/kit.jsx`)
 
 `Button` (primary, secondary, quiet, danger; shows a spinner while busy),
 `IconButton` (plain, soft, ring, float), `TextField` (label, hint, error that grows
@@ -80,7 +80,7 @@ in, show/hide password), `Segment` (pill or underline, the mark slides),
 an accessible label), `Notice`, `Empty`, `Skeleton`, `Art` (the 3D characters) and
 `OverScreen` (full pages that cover the header and tabs).
 
-Foster pages use the same system through `frontend/src/foster/ui.js`
+Foster pages use the same system through `frontend/src/foster/ui.jsx`
 (`Screen`, `Sheet`, `Choices`, `Card`), styled in `foster/foster.css`. Inside a list,
 a `Card` renders as a row; only `.fx-next` (the next step) and `.fx-lift` (a panel
 over a photo) are raised.

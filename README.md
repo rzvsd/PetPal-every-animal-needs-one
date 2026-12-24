@@ -17,7 +17,7 @@ These documents describe the product as it is now. When anything else disagrees 
 
 ## Workspace
 
-- `frontend`: the mobile app (React / Capacitor). The Android project is under `frontend/android`.
+- `frontend`: the mobile app (React / Vite / Capacitor). `npm start` runs it on http://127.0.0.1:3000. The Android project is under `frontend/android`.
 - `petpal-admin`: internal React console for platform moderation.
 - `petpal-supabase`: database migrations, policies, Edge Functions, seed data and database tests.
 - `petpal-oss-references`: OSS dependency and license notes.
@@ -60,8 +60,9 @@ pnpm run db:reset
 pnpm run db:test
 
 cd ..\frontend
+npm run lint
 npm run build
-npm test -- --watchAll=false --passWithNoTests
+npm test -- --run
 npm run audit:copy-a11y
 npx cap sync android
 ```

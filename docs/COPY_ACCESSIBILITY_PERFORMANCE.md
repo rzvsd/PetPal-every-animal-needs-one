@@ -27,7 +27,7 @@ Commands run from `frontend/` unless noted:
 
 ```bash
 npm run audit:copy-a11y
-npm test -- --watchAll=false --passWithNoTests
+npm test -- --run
 npm run build
 npx cap sync android
 ```

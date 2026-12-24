@@ -1,7 +1,7 @@
 import { activityTime } from './Activity';
 
-jest.mock('../context/AppContext', () => ({ useApp: () => ({}) }));
-jest.mock('../services/fosterApi', () => ({}));
+vi.mock('../context/AppContext', () => ({ useApp: () => ({}) }));
+vi.mock('../services/fosterApi', () => ({}));
 
 const now = Date.parse('2026-11-21T15:00:00Z');
 const ago = seconds => new Date(now - seconds * 1000).toISOString();
