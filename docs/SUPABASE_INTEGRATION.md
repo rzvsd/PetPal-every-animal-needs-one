@@ -46,7 +46,7 @@ If Supabase env vars are missing or local Supabase is offline, the app keeps usi
 Supabase local development requires Docker Desktop with the Linux engine running:
 
 ```powershell
-cd "D:\BOTS\PetPal - every animal needs one\petpal-supabase"
+cd "D:\PetPal - every animal needs one\petpal-supabase"
 pnpm install
 pnpm run db:start
 pnpm run db:reset
