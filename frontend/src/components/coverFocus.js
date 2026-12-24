@@ -1,4 +1,20 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
+import { useIsPresent } from 'framer-motion';
+
+// framer-motion makes a closing element inert, which takes the focus out of
+// it. If it is opened again before it has finished closing, it is the same
+// element and nothing mounts, so focus has to be put back here. Without it,
+// Escape and Tab stop working in the reopened dialog.
+export function useFocusOnReopen(ref) {
+  const present = useIsPresent();
+  const wasPresent = useRef(present);
+  useEffect(() => {
+    const reopened = present && !wasPresent.current;
+    wasPresent.current = present;
+    const element = ref.current;
+    if (reopened && element && !element.contains(document.activeElement)) element.focus({ preventScroll: true });
+  }, [present, ref]);
+}
 
 // A full page (an animal, a chat) covers the screen. While it is the top
 // page, everything under it is inert, so a screen reader cannot wander into
@@ -16,6 +32,7 @@ const sync = () => {
 };
 
 export function useCoverFocus(ref) {
+  useFocusOnReopen(ref);
   useEffect(() => {
     const element = ref.current;
     if (!element?.parentElement) return undefined;

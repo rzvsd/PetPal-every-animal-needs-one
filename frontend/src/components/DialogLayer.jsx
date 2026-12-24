@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useDragControls, useIsPresent } from 'framer-motion';
 import { useBackHandler } from '../navigation/backNavigation';
+import { useFocusOnReopen } from './coverFocus';
 import { motionSpring, useReducedPetMotion } from './Motion';
 
 const dialogs = [];
@@ -50,6 +51,7 @@ function DialogSurface({ onClose, children, sheet, label, priority, draggable, c
       else topDialog()?.element.focus();
     };
   }, [label, priority]);
+  useFocusOnReopen(dialog);
   const closed = reduced ? { opacity: 0 } : sheet ? { y: '100%', opacity: 1 } : { opacity: 0, scale: 0.98 };
   return (
     <div className={`dialog-layer ${sheet ? 'dialog-sheet' : ''}`} style={{ zIndex: 100 + priority }} data-testid={sheet ? 'filter-sheet' : 'modal-overlay'}>

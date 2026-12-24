@@ -7,6 +7,7 @@ import { useBackHandler } from '../navigation/backNavigation';
 import { animalPhotoUrl, uploadSupabaseAnimalPhotoPath } from '../services/supabaseApi';
 import { photoFailureMessage, photoNotAllowed, prepareImageForUpload } from '../services/imageUpload';
 import { useDiscardGuard } from './FormGuard';
+import { useFocusOnReopen } from './coverFocus';
 import { motionSpring, useReducedPetMotion } from './Motion';
 
 const UploadPending = React.createContext(() => {});
@@ -78,6 +79,7 @@ export function FosterScreen({ title, onClose, children, busy = false }) {
     element.addEventListener('keydown', trap);
     return () => { element.removeEventListener('keydown', trap); if (previous?.isConnected && !previous.closest('[inert]')) previous.focus(); };
   }, []);
+  useFocusOnReopen(screen);
   return <motion.section ref={screen} role="dialog" aria-modal="true" tabIndex={-1} className="foster-overlay" aria-label={title} initial={reducedMotion ? false : { opacity: 0, x: 22 }}
     animate={{ opacity: 1, x: 0 }} exit={reducedMotion ? { opacity: 0 } : { opacity: 0, x: 22 }} transition={{ duration: reducedMotion ? 0.1 : 0.24 }}>
     <header className="foster-screen-header"><button type="button" onClick={onClose} disabled={busy} aria-label={t('care.back')}><ArrowLeft size={22} /></button><h2>{title}</h2></header>
