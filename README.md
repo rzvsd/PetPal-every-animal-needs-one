@@ -32,14 +32,15 @@ These documents describe the product as it is now. When anything else disagrees 
 - Matches, Foster, Messages, Profile.
 - Dogs and cats only; Romania-first pilot, starting with Bucharest / Ilfov.
 - Matching contact opens after a mutual match, or through a limited Social walk request (dogs only, one per owner pair, at most 5 new requests a day; the chat continues only if the other owner accepts).
+- Dating pairs two animals for breeding: same species, opposite sex, both opted in. Age (12 months or more), vaccines and "not sterilised" are declared by owners; PetPal does not verify them. No payments between members.
 - Foster: requests and chat before acceptance, reservations separate from declared receipt, shared care registers, tasks and journals.
 
 Disabled or gated until production-safe:
 
 - Services marketplace
 - Open community posting
-- Animal sales and breeding offers
-- Verified Mate (postponed; historical data is kept)
+- Animal sales, including litters and stud fees
+- Verified Mate, the version where PetPal approves animals (withdrawn; historical data is kept)
 
 ## Safety Defaults
 

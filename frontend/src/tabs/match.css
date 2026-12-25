@@ -2,6 +2,9 @@
    the paper below it, and everything fits one screen without scrolling. */
 .pp-match { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .pp-match-controls { display: flex; align-items: center; gap: 8px; padding: 2px var(--pp-gutter) 12px; }
+/* Three modes share one row on a narrow phone: each takes the width of its word. */
+.pp-match-controls .ui-segment { min-width: 0; }
+.pp-match-controls .ui-segment button { flex: 1 1 auto; padding: 0 4px; font-size: 14px; }
 .pp-toggle[aria-pressed='true'] { background: var(--pp-green-soft); color: var(--pp-action-ink); }
 .pp-match-mode-note { margin: -4px var(--pp-gutter) 8px; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--pp-action-ink); }
 

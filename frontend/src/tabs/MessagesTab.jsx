@@ -20,6 +20,7 @@ function conversationKind(conv, t) {
   if (conv.socialRequestStatus === 'DECLINED') return t('readiness.walkDeclined');
   if (conv.mode === 'SOCIAL') return t('matches.social');
   if (conv.mode === 'PLAY') return t('matches.play');
+  if (conv.mode === 'MATE') return t('matches.mate');
   return t('messages.match');
 }
 
@@ -168,7 +169,7 @@ function ConversationThread({ conv, onBack, t }) {
       initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={spring}>
       <div className="pp-thread-context-inner">
         <p className="ui-title-s">{conv.title}</p>
-        <p className="ui-small">{t(conv.mode === 'SOCIAL' ? 'readiness.walkHint' : isMatch ? 'messages.matchChatContext' : 'messages.fosterChatContext')}</p>
+        <p className="ui-small">{t(conv.mode === 'SOCIAL' ? 'readiness.walkHint' : conv.mode === 'MATE' ? 'readiness.mateChatContext' : isMatch ? 'messages.matchChatContext' : 'messages.fosterChatContext')}</p>
         {[conv.city, conv.coarseArea].filter(Boolean).length > 0 && <p className="ui-small">{[conv.coarseArea, conv.city].filter(Boolean).join(', ')}</p>}
         {conv.organizationName && <p className="ui-small">{conv.organizationName}</p>}
         <p className="ui-small pp-detail-private"><Lock size={14} aria-hidden="true" />{t('matches.locationPrivate')}</p>

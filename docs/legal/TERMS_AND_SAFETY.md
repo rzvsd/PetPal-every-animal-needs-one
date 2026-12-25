@@ -1,6 +1,6 @@
 # PetPal Terms And Safety Draft
 
-Last updated: 2026-09-07 (product-alignment draft; legal review still required)
+Last updated: 2026-12-25 (product-alignment draft; legal review still required)
 
 This draft defines the product safety rules PetPal should enforce before public launch. It is not final legal text.
 
@@ -20,7 +20,9 @@ This draft defines the product safety rules PetPal should enforce before public 
 
 Match chat opens only after a mutual animal match. Compatibility scores help ranking and context, but they must not automatically unlock chat.
 
-Verified Mate is postponed. Historical records remain, but no new Verified Mate operations or certification dossiers are accepted.
+Dating is for pairing two animals for breeding, by mutual match between owners. Age, vaccines and sterilisation status are declared by owners and are not verified by PetPal. Both owners must follow the breeding, registration and welfare laws that apply to them. No stud fees, sales of litters or other payments between members.
+
+Verified Mate stays withdrawn. Historical records remain, but no new Verified Mate operations or certification dossiers are accepted.
 
 ## Foster
 
