@@ -410,7 +410,7 @@ export function AppProvider({ children }) {
         id: `conv-match-${candidate.animal.id}`,
         source: 'MATCH',
         title: `${selectedAnimal.name} + ${candidate.animal.name}`,
-        subtitle: candidate.mode === 'SOCIAL' ? t('matches.social') : t('matches.play'),
+        subtitle: t(candidate.mode === 'SOCIAL' ? 'matches.social' : candidate.mode === 'MATE' ? 'matches.mate' : 'matches.play'),
         contextLabel: t('messages.matchChatContext'),
         privacyLabel: t('matches.locationPrivate'),
         animalName: selectedAnimal.name,

@@ -1,6 +1,6 @@
 # PetPal Animal Welfare Policy Draft
 
-Last updated: 2026-09-07 (product-alignment draft; legal review still required)
+Last updated: 2026-12-25 (product-alignment draft; legal review still required)
 
 PetPal exists to help animals safely find compatible social contact, temporary foster care, and responsible human support. Product decisions should prefer welfare and safety over engagement, speed, or monetization.
 
@@ -16,7 +16,9 @@ PetPal exists to help animals safely find compatible social contact, temporary f
 
 Play and social matching use participant-provided animal information and protect location privacy. Health statements are not platform certifications.
 
-Verified Mate is postponed. New operations and document dossiers are disabled; historical data is retained.
+Dating lets owners pair two animals for breeding. An animal takes part only if its owner switches it on and declares that it is at least 12 months old, is not sterilised and has its vaccines up to date. PetPal does not verify these statements and says so wherever they are shown. Owners are told to see the vaccination booklet and talk to a vet first. Selling animals or litters, stud fees and any other payment between members are not allowed.
+
+Verified Mate, in which PetPal approved animals, stays withdrawn. New operations and document dossiers are disabled; historical data is retained.
 
 ## Foster
 

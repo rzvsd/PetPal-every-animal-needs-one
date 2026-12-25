@@ -120,6 +120,7 @@ export const serverErrorsRo = {
   'This foster conversation is read-only': 'Discuția poate fi doar citită.',
   'This home changed in another session. Reload before saving.': 'Casa a fost modificată în altă parte. Reîncarcă pagina înainte să salvezi.',
   'This listing is hidden by platform moderation. Contact support.': 'Anunțul a fost ascuns de moderatori. Scrie-ne pentru detalii.',
+  'Dating needs age, sex, vaccines and sterilisation details for your animal': 'Pentru Întâlniri completează vârsta, sexul, vaccinurile și sterilizarea animalului tău.',
   'This match mode is not available': 'Acest mod nu este disponibil.',
   'This request cannot be sent': 'Cererea nu poate fi trimisă.',
   'This transfer is already closed': 'Transferul este deja închis.',

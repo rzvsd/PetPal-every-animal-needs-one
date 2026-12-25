@@ -8,6 +8,7 @@ import { friendlyError } from '../services/errors';
 import { useReducedPetMotion } from '../components/Motion';
 import { useCoverFocus } from '../components/coverFocus';
 import { useDiscardGuard } from '../components/FormGuard';
+import { canMate, missingMateDetails } from '../services/mateRules';
 import { loadMatchCandidates, findSocialWalkConversation, requestSocialWalk } from '../services/supabaseApi';
 import { useBackHandler } from '../navigation/backNavigation';
 import { Avatar, Button, Empty, IconButton, Notice, OverScreen, Segment, Skeleton, TextField, fmt } from '../ui/kit';
@@ -16,10 +17,11 @@ import './match.css';
 
 export const emptyMatchFilters = { species: '', breed: '', sex: '', size: '', area: '' };
 
-export function matchesPreferences(candidate, mode, filters) {
+export function matchesPreferences(candidate, mode, filters, mine) {
   const a = candidate.animal;
   return a.activeMatchModes?.includes(mode)
-    && ['PLAY', 'SOCIAL'].includes(mode)
+    && ['PLAY', 'SOCIAL', 'MATE'].includes(mode)
+    && (mode !== 'MATE' || canMate(mine, a))
     && (!filters.species || a.species === filters.species)
     && (!filters.breed || a.breed === filters.breed)
     && (!filters.sex || a.sex === filters.sex)
@@ -48,7 +50,7 @@ const cardVariants = {
   leave: action => ({ opacity: 0, x: action === 'pass' ? -380 : 380, rotate: action === 'pass' ? -9 : 9, transition: { duration: 0.32, ease } }),
 };
 
-function MatchCard({ candidate, t, onOpen, onSafety, onSwipe, busy }) {
+function MatchCard({ candidate, mode, t, onOpen, onSafety, onSwipe, busy }) {
   const reduced = useReducedPetMotion();
   const { animal } = candidate;
   const x = useMotionValue(0);
@@ -80,7 +82,8 @@ function MatchCard({ candidate, t, onOpen, onSafety, onSwipe, busy }) {
       <h2 className="pp-card-name">{animal.name}</h2>
       <p className="pp-card-meta">{metaLine(animal, t)}</p>
       <p className="pp-card-meta"><MapPin size={14} aria-hidden="true" />{place(animal) || t('common.unknown')}</p>
-      {tags && <p className="pp-card-tags">{tags}</p>}
+      {mode === 'MATE' ? <p className="pp-card-tags">{t('readiness.mateDeclared')}</p>
+        : tags && <p className="pp-card-tags">{tags}</p>}
     </div>
     <IconButton icon={MoreHorizontal} variant="glass" label={t('readiness.safetyOptions')} onClick={onSafety} data-testid="match-safety-btn" className="pp-card-more" />
   </motion.article>;
@@ -139,7 +142,8 @@ function MatchDetail({ candidate, t, onBack, onSafety, actions }) {
         <div className="pp-detail-block">
           <h2 className="ui-overline">{t('matches.health')}</h2>
           {animal.vaccineStatus === 'UP_TO_DATE' && <p className="pp-detail-text">{t('readiness.vaccineReported')}</p>}
-          <p className="ui-small">{t('matches.ownerDeclared')}</p>
+          {['YES', 'NO'].includes(animal.sterilizedStatus) && <p className="pp-detail-text">{t(animal.sterilizedStatus === 'YES' ? 'readiness.sterilisedReported' : 'readiness.notSterilisedReported')}</p>}
+          <p className="ui-small">{t(candidate.mode === 'MATE' ? 'readiness.mateNote' : 'matches.ownerDeclared')}</p>
         </div>
         <div className="pp-detail-block">
           <h2 className="ui-overline">{t('matches.area')}</h2>
@@ -213,18 +217,20 @@ export default function MatchesTab() {
   const { requestClose: requestWalkClose, discardDialog: walkDiscardDialog } = useDiscardGuard({
     dirty: Boolean(walkTarget && walkBody.trim()), busy, onClose: closeWalk,
   });
+  const mateMissing = matchMode === 'MATE' ? missingMateDetails(selectedAnimal) : [];
+  const mateLocked = mateMissing.length > 0;
   const pageRef = useRef(page); pageRef.current = page;
   const requestVersion = useRef(0);
   const loadPage = useCallback(async (reset = false) => {
-    if (!selectedAnimalId || dataSource !== 'supabase') return;
+    if (!selectedAnimalId || dataSource !== 'supabase' || mateLocked) return;
     if (!reset && pageRef.current.loading) return;
     const version = ++requestVersion.current;
     const previous = pageRef.current;
     const next = { ...(reset ? { rows: [], cursor: null, hasMore: false } : previous), loading: true, error: '' };
     pageRef.current = next; setPage(next);
     try {
-      // Social walks are for dogs only.
-      const modeFilters = matchMode === 'SOCIAL' ? { ...filters, species: 'DOG' } : filters;
+      // Social walks are for dogs only; for dating the server picks the species and the other sex.
+      const modeFilters = matchMode === 'SOCIAL' ? { ...filters, species: 'DOG' } : matchMode === 'MATE' ? { ...filters, species: '', sex: '' } : filters;
       const rows = await loadMatchCandidates({ animalId: selectedAnimalId, mode: matchMode, filters: modeFilters, savedOnly: view === 'saved', afterId: reset ? null : previous.cursor });
       if (requestVersion.current !== version) return;
       const result = { rows: reset ? rows : [...previous.rows, ...rows], cursor: rows[rows.length - 1]?.animal.id || previous.cursor, hasMore: rows.length === 20, loading: false, error: '' };
@@ -232,14 +238,14 @@ export default function MatchesTab() {
     } catch {
       if (requestVersion.current === version) setPage(current => ({ ...current, loading: false, error: t('readiness.loadError') }));
     }
-  }, [selectedAnimalId, matchMode, filters, view, dataSource, t]);
+  }, [selectedAnimalId, matchMode, mateLocked, filters, view, dataSource, t]);
   useEffect(() => {
     setDetail(null); setWalkTarget(null); setActionError('');
     loadPage(true);
     return () => { requestVersion.current += 1; };
   }, [loadPage]);
   const skipped = skippedMatches[`${selectedAnimalId}:${matchMode}`] || [];
-  const rows = dataSource === 'supabase' ? page.rows : candidates.filter(c => matchesPreferences(c, matchMode, filters));
+  const rows = dataSource === 'supabase' ? page.rows : candidates.filter(c => matchesPreferences(c, matchMode, matchMode === 'MATE' ? { ...filters, species: '', sex: '' } : filters, selectedAnimal));
   const candidate = rows.find(c => !skipped.includes(c.animal.id) && (view !== 'saved' || savedAnimals.includes(c.animal.id)));
   const current = candidate ? { ...candidate, mode: matchMode } : null;
   const hasCandidate = Boolean(current);
@@ -250,9 +256,10 @@ export default function MatchesTab() {
   useEffect(() => {
     if (matchMode === 'VERIFIED_MATE' || (matchMode === 'SOCIAL' && isCat)) setMatchMode('PLAY');
   }, [matchMode, setMatchMode, isCat]);
-  const modes = [['PLAY', t('matches.play')], ...(isCat ? [] : [['SOCIAL', t('matches.social')]])];
-  const eligible = Boolean(selectedAnimal?.activeMatchModes?.includes(matchMode));
-  const activeFilters = Object.values(filters).filter(Boolean).length;
+  const modes = [['PLAY', t('matches.play')], ...(isCat ? [] : [['SOCIAL', t('matches.social')]]), ['MATE', t('matches.mate')]];
+  const modeOn = Boolean(selectedAnimal?.activeMatchModes?.includes(matchMode));
+  const eligible = modeOn && !mateLocked;
+  const activeFilters = Object.entries(filters).filter(([name, value]) => value && (matchMode !== 'MATE' || !['species', 'sex'].includes(name))).length;
   const act = async (type, item) => {
     if (!item || actionLock.current) return;
     actionLock.current = true; setBusy(true); setActionError('');
@@ -306,16 +313,20 @@ export default function MatchesTab() {
     isSaved={savedAnimals.includes(item.animal.id)} busy={busy} social={matchMode === 'SOCIAL'} t={t} />;
   const toggleDraft = (name, value) => setDraft(d => ({ ...d, [name]: d[name] === value ? emptyMatchFilters[name] : value }));
   const clear = () => { setFilters({ ...emptyMatchFilters }); setDraft({ ...emptyMatchFilters }); };
-  const breeds = draft.species === 'CAT' ? CAT_BREEDS : draft.species === 'DOG' ? DOG_BREEDS : [...new Set([...DOG_BREEDS, ...CAT_BREEDS])].sort();
+  const breedSpecies = matchMode === 'MATE' ? selectedAnimal?.species : draft.species;
+  const breeds = breedSpecies === 'CAT' ? CAT_BREEDS : breedSpecies === 'DOG' ? DOG_BREEDS : [...new Set([...DOG_BREEDS, ...CAT_BREEDS])].sort();
   const choice = (name, options) => <div className="pp-chips">{options.map(([value, label]) => <button type="button" key={value}
     aria-pressed={draft[name] === value} className="pp-chip" onClick={() => toggleDraft(name, value)}>{label}</button>)}</div>;
 
   const fade = { className: 'pp-stage-item', initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0, transition: { duration: 0.12 } } };
-  const stage = !eligible ? <motion.div key={'locked'} {...fade}><Empty art="paw" title={t('readiness.modeDisabled')}
+  const stage = !eligible ? <motion.div key={'locked'} {...fade}><Empty art="paw" title={t(modeOn ? 'readiness.mateLocked' : 'readiness.modeDisabled')}
+      text={matchMode !== 'MATE' ? undefined : mateLocked
+        ? fmt(t('readiness.mateMissing'), { name: selectedAnimal?.name || '', details: mateMissing.map(key => t(`readiness.mateNeeds.${key}`)).join(', ') })
+        : t('readiness.mateHint')}
       action={<Button onClick={() => { navigate('editAnimal', { animalId: selectedAnimalId }); setActiveTab('profile'); }}>{t('readiness.reviewChecks')}</Button>} /></motion.div>
     : page.loading && !current ? <motion.div key={'loading'} {...fade}><CardSkeleton /></motion.div>
       : page.error ? <motion.div key={'error'} {...fade}><Notice tone="error" action={<button type="button" className="ui-notice-close" onClick={() => loadPage(true)}>{t('readiness.retry')}</button>}>{page.error}</Notice></motion.div>
-        : current ? <MatchCard key={current.animal.id} candidate={current} t={t} busy={busy}
+        : current ? <MatchCard key={current.animal.id} candidate={current} mode={matchMode} t={t} busy={busy}
           onOpen={() => setDetail(current)} onSafety={() => setSafetyTarget(current)} onSwipe={(type, at) => (type === 'like' ? like(current, at) : act(type, current))} />
           : <motion.div key={`empty-${view}`} {...fade}><Empty art={view === 'saved' ? 'heart' : 'dog'} title={t(view === 'saved' ? 'readiness.noSaved' : 'readiness.noCandidates')}
             text={t(view === 'saved' ? 'readiness.noSavedHint' : 'readiness.noCandidatesHint')}
@@ -345,7 +356,7 @@ export default function MatchesTab() {
         {actionError ? <Notice key="error" tone="error" onClose={() => setActionError('')}>{actionError}</Notice>
           : <Notice key="notice" tone="success" onClose={() => setNotice('')}>{notice}</Notice>}
       </div>}</AnimatePresence>
-      {current && eligible && !page.error && <p className="pp-match-hint">{t(matchMode === 'SOCIAL' ? 'readiness.walkHintShort' : 'readiness.mutualHint')}</p>}
+      {current && eligible && !page.error && <p className="pp-match-hint">{t(matchMode === 'SOCIAL' ? 'readiness.walkHintShort' : matchMode === 'MATE' ? 'readiness.mateHintShort' : 'readiness.mutualHint')}</p>}
     </>}
     <FilterSheet open={Boolean(walkTarget)} onClose={requestWalkClose} draggable={false} title={t('readiness.proposeWalk')}
       footer={<Button block onClick={sendWalkRequest} busy={busy} disabled={!walkBody.trim() || [...walkBody].length > 4000}>{t('readiness.sendWalkRequest')}</Button>}>
@@ -374,15 +385,15 @@ export default function MatchesTab() {
     <FilterSheet open={showFilters} onClose={() => setShowFilters(false)} title={t('readiness.filters')} footer={<>
       <Button variant="secondary" onClick={() => { clear(); setShowFilters(false); }}>{t('readiness.reset')}</Button>
       <Button className="ui-grow" onClick={() => { setFilters({ ...draft }); setShowFilters(false); }}>{t('matches.applyFilters')}</Button></>}>
-      <fieldset className="pp-fieldset"><legend className="ui-field-label">{t('matches.showMe')}</legend>
+      {matchMode !== 'MATE' && <fieldset className="pp-fieldset"><legend className="ui-field-label">{t('matches.showMe')}</legend>
         <Segment label="species" value={draft.species} onChange={species => setDraft(d => ({ ...d, species, breed: '' }))}
           options={[['', t('readiness.allAnimals'), PawPrint], ['DOG', t('matches.dogs'), Dog], ['CAT', t('matches.cats'), Cat]]} />
-      </fieldset>
+      </fieldset>}
       <label className="ui-field"><span className="ui-field-label">{t('matches.breed')}</span>
         <select value={draft.breed} onChange={event => setDraft(d => ({ ...d, breed: event.target.value }))} className="ui-input">
           <option value="">{t('matches.anyBreed')}</option>{breeds.map(breed => <option key={breed}>{breed}</option>)}</select></label>
-      <fieldset className="pp-fieldset"><legend className="ui-field-label">{t('matches.sex')}</legend>
-        {choice('sex', [['MALE', t('common.male')], ['FEMALE', t('common.female')]])}</fieldset>
+      {matchMode !== 'MATE' && <fieldset className="pp-fieldset"><legend className="ui-field-label">{t('matches.sex')}</legend>
+        {choice('sex', [['MALE', t('common.male')], ['FEMALE', t('common.female')]])}</fieldset>}
       <fieldset className="pp-fieldset"><legend className="ui-field-label">{t('matches.size')}</legend>
         {choice('size', [['SMALL', t('common.small')], ['MEDIUM', t('common.medium')], ['LARGE', t('common.large')]])}</fieldset>
       <TextField label={t('matches.area')} value={draft.area} onChange={event => setDraft(d => ({ ...d, area: event.target.value }))} />

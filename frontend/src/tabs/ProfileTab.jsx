@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useApp } from '../context/AppContext';
 import { friendlyError } from '../services/errors';
+import { missingMateDetails } from '../services/mateRules';
 import { SUPPORT_EMAIL, SUPPORT_PETPAL_ENABLED } from '../services/support';
 import { deleteSupabaseAccount, exportSupabaseData, loadSupabaseBlockedProfiles, loadSupabaseDeletionBlockers, unblockSupabaseProfile } from '../services/supabaseApi';
 import { useReducedPetMotion } from '../components/Motion';
@@ -98,7 +99,8 @@ function AnimalSheet({ draft, t, onChange, onClose, onSave, onDelete, busy, erro
   const { requestClose, discardDialog } = useDiscardGuard({ dirty, busy, onClose });
   const chips = (key, options) => <div className="pp-chips">{options.map(([value, label]) => <button type="button" key={value}
     className="pp-chip" aria-pressed={draft[key] === value} disabled={busy} onClick={() => onChange({ [key]: value })}>{label}</button>)}</div>;
-  const modes = [['PLAY', 'matches.play'], ...(draft?.species === 'CAT' ? [] : [['SOCIAL', 'matches.social']])];
+  const modes = [['PLAY', 'matches.play'], ...(draft?.species === 'CAT' ? [] : [['SOCIAL', 'matches.social']]), ['MATE', 'matches.mate']];
+  const mateMissing = draft?.activeMatchModes?.includes('MATE') ? missingMateDetails(draft) : [];
   return <>
     <FilterSheet open={Boolean(draft)} onClose={requestClose} title={draft?.id ? t('profile.editAnimalTitle') : t('profile.addAnimal')} footer={<>
       <Button variant="secondary" onClick={requestClose} disabled={busy}>{t('common.cancel')}</Button>
@@ -134,9 +136,15 @@ function AnimalSheet({ draft, t, onChange, onClose, onSave, onDelete, busy, erro
           onChange={event => onChange({ ageMonths: event.target.value })} />
         <fieldset className="pp-fieldset"><legend className="ui-field-label">{t('profile.size')}</legend>
           {chips('sizeLabel', [['SMALL', t('common.small')], ['MEDIUM', t('common.medium')], ['LARGE', t('common.large')]])}</fieldset>
+        <fieldset className="pp-fieldset"><legend className="ui-field-label">{t('profile.vaccines')}</legend>
+          {chips('vaccineStatus', [['UP_TO_DATE', t('profile.vaccinesUpToDate')], ['PARTIAL', t('profile.vaccinesPartial')], ['EXPIRED', t('profile.vaccinesExpired')], ['UNKNOWN', t('common.unknown')]])}</fieldset>
+        <fieldset className="pp-fieldset"><legend className="ui-field-label">{t('profile.sterilised')}</legend>
+          {chips('sterilizedStatus', [['YES', t('fx.answerYes')], ['NO', t('fx.answerNo')], ['UNKNOWN', t('common.unknown')]])}</fieldset>
         <fieldset className="pp-fieldset"><legend className="ui-field-label">{t('profile.matchSettings')}</legend>
-          {modes.map(([mode, label]) => <Toggle key={mode} label={t(label)} disabled={busy} value={draft.activeMatchModes?.includes(mode) || false}
+          {modes.map(([mode, label]) => <Toggle key={mode} label={t(label)} description={mode === 'MATE' ? t('readiness.mateHint') : undefined} disabled={busy} value={draft.activeMatchModes?.includes(mode) || false}
             onChange={on => onChange({ activeMatchModes: on ? [...(draft.activeMatchModes || []), mode] : (draft.activeMatchModes || []).filter(value => value !== mode) })} />)}
+          {mateMissing.length > 0 && <Notice tone="info">{fmt(t('readiness.mateMissing'), { name: draft.name || t('profile.newAnimalFallbackName'),
+            details: mateMissing.map(key => t(`readiness.mateNeeds.${key}`)).join(', ') })}</Notice>}
         </fieldset>
         {error && <Notice tone="error">{error}</Notice>}
         {draft.id && <Button variant="quiet" icon={Trash2} className="pp-danger-link" onClick={onDelete} disabled={busy}>{t('profile.deleteAnimal')}</Button>}
@@ -345,9 +353,11 @@ export default function ProfileTab({ environment = 'match' }) {
   const say = (text, tone = 'success') => setNotice({ text, tone });
 
   const blankAnimal = { id: null, name: '', species: 'DOG', breed: '', sex: 'UNKNOWN', ageMonths: '', sizeLabel: 'MEDIUM',
+    vaccineStatus: 'UNKNOWN', sterilizedStatus: 'UNKNOWN',
     activeMatchModes: ['PLAY', 'SOCIAL'], photoUrls: [], photoFile: null, photoPreviewUrl: '' };
   const draftFrom = animal => ({ ...blankAnimal, id: animal.id, name: animal.name || '', species: animal.species || 'DOG', breed: animal.breed || '',
     sex: animal.sex || 'UNKNOWN', ageMonths: String(animal.ageMonths ?? ''), sizeLabel: animal.sizeLabel || 'MEDIUM',
+    vaccineStatus: animal.vaccineStatus || 'UNKNOWN', sterilizedStatus: animal.sterilizedStatus || 'UNKNOWN',
     activeMatchModes: animal.activeMatchModes || [], photoUrls: animal.photoUrls || [] });
   const openAnimal = animal => { setSheetError(''); setAnimalDraft(animal ? draftFrom(animal) : { ...blankAnimal }); };
 
@@ -447,8 +457,8 @@ export default function ProfileTab({ environment = 'match' }) {
       ageMonths: Number.isNaN(normalizedAge) ? existingAnimal?.ageMonths ?? null : Math.max(0, normalizedAge),
       sizeLabel: animalDraft.sizeLabel,
       weightKg: existingAnimal?.weightKg ?? null,
-      sterilizedStatus: existingAnimal?.sterilizedStatus || 'UNKNOWN',
-      vaccineStatus: existingAnimal?.vaccineStatus || 'UNKNOWN',
+      sterilizedStatus: animalDraft.sterilizedStatus,
+      vaccineStatus: animalDraft.vaccineStatus,
       temperamentTags: existingAnimal?.temperamentTags || [],
       energyLevel: existingAnimal?.energyLevel || 'MEDIUM',
       goodWithDogs: existingAnimal?.goodWithDogs ?? null,
