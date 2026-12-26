@@ -19,6 +19,7 @@ import Suspended from './screens/Suspended';
 import NotificationAsk from './components/NotificationAsk';
 import { FOSTER_ENVIRONMENT, MATCH_ENABLED, MEMORIES_ENABLED, MEMORIES_ENVIRONMENT, getEnvironmentHomeTab } from './navigation/environments';
 import Memories from './memories/Memories';
+import { useSafeCopy } from './memories/useSafeCopy';
 import { useWalkKeeper } from './memories/useWalkKeeper';
 import './App.css';
 import { introSeen } from './screens/introSeen';
@@ -55,6 +56,7 @@ function AppContent() {
   const memoriesOwner = authRequired ? null : authSession?.user?.id || 'demo';
   // A walk still going, or one that ended while the app was closed, comes first.
   useWalkKeeper({ owner: memoriesOwner, t, onFound: () => enterEnvironment(MEMORIES_ENVIRONMENT) });
+  useSafeCopy(memoriesOwner);
 
   // With one space there is nothing to choose, so go straight to Foster.
   useEffect(() => {

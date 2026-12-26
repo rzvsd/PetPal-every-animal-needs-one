@@ -34,7 +34,9 @@ Rules that follow from this:
   a title or an album: photos go to the walk or the day they were taken on, and
   the one question ("When was this?") is only for photos that lost their date.
   Every change can be undone from its message, and a month of walks without
-  photos is one tile. The photo is the screen, on warm
+  photos is one tile. Nothing is stored by PetPal: a small copy (days, words,
+  routes, little pictures) goes into the phone's own Google backup, and a picture
+  that came back small offers to be picked again. The photo is the screen, on warm
   dark brown `#1c0d07` with a sky blue button `#9cc4ff`. Its tokens are in
   `frontend/src/memories/memories.css`.
 

@@ -28,7 +28,7 @@ function Slide({ item, playing, reduced }) {
   const [wide, setWide] = useState(false);
   return <div className={`mm-slide ${wide ? 'is-wide' : ''}`}>
     <Photo blob={item.thumb} className="mm-behind" aria-hidden="true" onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) => setWide(naturalWidth > naturalHeight * 0.9)} />
-    {item.video ? <Video item={item} playing={playing} reduced={reduced} /> : <Picture item={item} />}
+    {item.video && !item.small ? <Video item={item} playing={playing} reduced={reduced} /> : <Picture item={item} />}
   </div>;
 }
 
@@ -49,7 +49,7 @@ function Pictures({ photos, current, reduced }) {
 
 // One memory fills the screen. Only the pages next to the one on screen load
 // their pictures, so years of memories open as fast as a week.
-export function MemoryPage({ memory, isNew, near, current, reduced, onOpen, onAdd }) {
+export function MemoryPage({ memory, isNew, near, current, reduced, onOpen, onAdd, onFull }) {
   const { t } = useApp();
   const format = useFormat();
   const pictures = memory.photos.length > 0;
@@ -65,6 +65,7 @@ export function MemoryPage({ memory, isNew, near, current, reduced, onOpen, onAd
         {pictures && memory.path && <Route path={memory.path} className="is-mini" stroke={9} />}
       </button>
       {onAdd && <button type="button" className="mm-pill" onClick={() => onAdd(memory.id)}><ImagePlus size={19} aria-hidden="true" />{t('memories.addToWalk')}</button>}
+      {memory.photos.some(photo => photo.small) && <button type="button" className="mm-pill" onClick={onFull}><ImagePlus size={19} aria-hidden="true" />{t('memories.getFull')}</button>}
     </div>
   </article>;
 }

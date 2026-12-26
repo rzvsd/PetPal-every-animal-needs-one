@@ -8,6 +8,9 @@ import { SUPPORT_EMAIL, SUPPORT_PETPAL_ENABLED } from '../services/support';
 import { deleteSupabaseAccount, exportSupabaseData, loadSupabaseBlockedProfiles, loadSupabaseDeletionBlockers, unblockSupabaseProfile } from '../services/supabaseApi';
 import { useReducedPetMotion } from '../components/Motion';
 import { useDiscardGuard } from '../components/FormGuard';
+import { forgetEverything } from '../memories/safeCopy';
+import { endWalk } from '../memories/walkEngine';
+import { MEMORIES_ENABLED } from '../navigation/environments';
 import { FilterSheet } from '../components/SharedComponents';
 import { Screen } from '../foster/ui';
 import { Toggle } from '../foster/Wizard';
@@ -173,7 +176,7 @@ function InfoScreen({ title, intro, bullets, note, primary, onBack }) {
   </Screen>;
 }
 
-function DeleteAccountScreen({ t, onBack, onDeleted }) {
+function DeleteAccountScreen({ t, owner, onBack, onDeleted }) {
   const [blockers, setBlockers] = useState(null);
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -194,6 +197,11 @@ function DeleteAccountScreen({ t, onBack, onDeleted }) {
         setBlockers(result.blockers);
         return;
       }
+      if (MEMORIES_ENABLED) {
+        // The account is gone either way; what stays on the phone must not stop the sign-out.
+        try { await endWalk(); await forgetEverything(owner); }
+        catch (failure) { console.warn('Memories not deleted', failure?.message); }
+      }
       await onDeleted();
     } catch (failure) {
       setError(friendlyError(failure, t));
@@ -206,7 +214,8 @@ function DeleteAccountScreen({ t, onBack, onDeleted }) {
     footer={<Button variant="danger" block busy={busy} disabled={!confirmed || blocked || !blockers} onClick={submit}>{t('profile.deleteAccountAction')}</Button>}>
     <div className="pp-info">
       <p className="ui-lede pp-ink">{t('profile.deleteAccountIntro')}</p>
-      <ul className="is-plain">{['deleteAccountBullet1', 'deleteAccountBullet2', 'deleteAccountBullet3'].map(key => <li key={key}><span>{t(`profile.${key}`)}</span></li>)}</ul>
+      <ul className="is-plain">{['deleteAccountBullet1', 'deleteAccountBullet2', 'deleteAccountBullet3'].map(key => <li key={key}><span>{t(`profile.${key}`)}</span></li>)}
+        {MEMORIES_ENABLED && <li><span>{t('memories.accountDeleted')}</span></li>}</ul>
       {blocked && <Notice tone="error"><strong>{t('profile.deleteAccountBlocked')}</strong><br />
         {t('profile.deleteAccountPendingRequests')}: {blockers.pendingRequests} · {t('profile.deleteAccountActivePlacements')}: {blockers.activePlacements}</Notice>}
       {error && <Notice tone="error">{error}</Notice>}
@@ -543,7 +552,7 @@ export default function ProfileTab({ environment = 'match' }) {
   } else if (page === 'support') {
     screen = <SupportScreen key="support" t={t} onBack={back} onCreateDonation={createDonation} paymentSessions={paymentSessions} />;
   } else if (page === 'deleteAccount') {
-    screen = <DeleteAccountScreen key="delete" t={t} onBack={back} onDeleted={signOut} />;
+    screen = <DeleteAccountScreen key="delete" t={t} owner={user.id} onBack={back} onDeleted={signOut} />;
   }
 
   return <div data-testid="profile-tab" className="pp-profile ui-page">

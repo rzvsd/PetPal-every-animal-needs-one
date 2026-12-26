@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and newer. Google's backup gets only the small copy of Memories,
+     and only when the phone can encrypt it: it holds the routes of walks.
+     Moving straight from an old phone to a new one stays allowed for everything. -->
+<data-extraction-rules>
+    <cloud-backup disableIfNoEncryptionCapabilities="true">
+        <include domain="file" path="memories" />
+    </cloud-backup>
+</data-extraction-rules>

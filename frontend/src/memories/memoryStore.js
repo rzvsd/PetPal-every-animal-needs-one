@@ -1,5 +1,6 @@
-// Memories live only on this phone for now: walks, routes and photos are never
-// uploaded. IndexedDB keeps photos as files, which localStorage cannot.
+// Memories live on this phone: walks, routes and photos are never uploaded to
+// PetPal. IndexedDB keeps photos as files, which localStorage cannot. See
+// safeCopy.js for what survives the phone.
 const DB_NAME = 'petpal-memories';
 const MEMORIES = 'memories';
 const MEDIA = 'media';
@@ -7,6 +8,10 @@ const ACTIVE = 'active';
 const CURRENT = 'current';
 
 let opening = null;
+
+const listeners = new Set();
+export const onStored = listener => { listeners.add(listener); return () => listeners.delete(listener); };
+const tellStored = result => { listeners.forEach(listener => listener()); return result; };
 
 function open() {
   opening ??= new Promise((resolve, reject) => {
@@ -46,22 +51,23 @@ export async function listMemories(owner) {
 export const getMemory = id => run([MEMORIES], 'readonly', store => store.get(id)).then(read);
 
 // The photo or video itself is kept apart from its memory, so that changing a
-// few words never writes a whole video again.
+// few words never writes a whole video again. Of a photo that came back from
+// the safe copy there is only a small one, until the person picks it again.
 function write(memories, media, memory) {
   memories.put({ ...memory, photos: memory.photos.map(({ blob, still, ...photo }) => {
     if (blob) media.put({ blob, still }, photo.id);
     return photo;
   }) });
 }
-export const fileOf = photo => (photo.blob ? Promise.resolve(photo) : run([MEDIA], 'readonly', store => store.get(photo.id)));
+export const fileOf = photo => (photo.small ? Promise.resolve({ blob: photo.thumb, still: photo.thumb }) : photo.blob ? Promise.resolve(photo) : run([MEDIA], 'readonly', store => store.get(photo.id)));
 
-export const putMemory = memory => run([MEMORIES, MEDIA], 'readwrite', (memories, media) => write(memories, media, memory));
+export const putMemory = memory => run([MEMORIES, MEDIA], 'readwrite', (memories, media) => write(memories, media, memory)).then(tellStored);
 // Several memories change together or not at all. Files of removed photos stay
 // until `tidy`, so that a change can be taken back.
 export const applyChanges = ({ put, remove }) => run([MEMORIES, MEDIA], 'readwrite', (memories, media) => {
   remove.forEach(id => memories.delete(id));
   put.forEach(memory => write(memories, media, memory));
-});
+}).then(tellStored);
 export const tidy = () => run([MEMORIES, MEDIA], 'readwrite', (memories, media) => {
   memories.getAll().onsuccess = ({ target }) => {
     const used = new Set(target.result.flatMap(memory => memory.photos.map(photo => photo.id)));
@@ -78,4 +84,19 @@ export const clearActive = () => run([ACTIVE], 'readwrite', store => store.delet
 export const saveWalk = memory => run([MEMORIES, MEDIA, ACTIVE], 'readwrite', (memories, media, active) => {
   write(memories, media, memory);
   active.delete(CURRENT);
+}).then(tellStored);
+
+// Whether this phone's own memories are the ones that count. Only before that
+// is anything brought back from the safe copy. The mark goes with the memories:
+// when Android loses them, it is lost too.
+const settled = owner => `settled:${owner}`;
+export const isSettled = owner => run([ACTIVE], 'readonly', store => store.get(settled(owner))).then(Boolean);
+export const settle = (owner, returned) => run([MEMORIES, ACTIVE], 'readwrite', (memories, active) => {
+  returned.forEach(memory => memories.put(memory));
+  active.put(true, settled(owner));
 });
+
+export const forgetMemories = owner => run([MEMORIES, ACTIVE], 'readwrite', (memories, active) => {
+  memories.index('owner').getAllKeys(owner).onsuccess = ({ target }) => target.result.forEach(id => memories.delete(id));
+  active.delete(settled(owner));
+}).then(tidy);

@@ -54,14 +54,36 @@ function filer({ memories, owner, animal }) {
   };
 }
 
+// A picture that came back small from the safe copy is whole again once the
+// same photo is picked again, whichever animal is on screen. Returns the picked
+// photos that did this.
+function makeWhole(photos, memories, files) {
+  const small = memories.flatMap(memory => memory.photos.filter(photo => photo.small).map(kept => ({ id: memory.id, kept })));
+  const used = new Set();
+  const match = same => photos.filter(photo => !used.has(photo)).forEach(photo => {
+    const found = small.findIndex(({ kept }) => same(kept, photo));
+    if (found < 0) return;
+    const [{ id, kept }] = small.splice(found, 1);
+    const memory = files.get(id);
+    const { small: _, ...known } = kept;
+    files.set({ ...memory, photos: memory.photos.map(item => (item.id === kept.id ? { ...photo, ...known, key: photo.key, thumb: photo.thumb } : item)) });
+    used.add(photo);
+  });
+  match((kept, photo) => kept.key === photo.key);
+  // A gallery that saves space changes the file, but not when it was taken.
+  match((kept, photo) => kept.exact && photo.exact && kept.at === photo.at && !kept.video === !photo.video);
+  return used;
+}
+
 // Photos picked from the gallery. `into` is the id of the memory they were added
 // from, which keeps its day. Without it, or when that memory has no day to
 // give, each photo finds its own place.
 // Picking the same photo again adds nothing.
 export function filePhotos({ photos, into = null, ...place }) {
   const files = filer(place);
+  const whole = makeWhole(photos, place.memories, files);
   const here = new Set(files.mine().flatMap(memory => memory.photos.map(photo => photo.key)));
-  const added = photos.filter(photo => !here.has(photo.key) && here.add(photo.key));
+  const added = photos.filter(photo => !whole.has(photo) && !here.has(photo.key) && here.add(photo.key));
   added.forEach(photo => {
     const memory = into && files.get(into);
     if (memory?.startedAt) {
@@ -72,7 +94,7 @@ export function filePhotos({ photos, into = null, ...place }) {
     const target = (photo.exact && files.walkAt(photo.at)) || files.momentsOn(photo.at === null ? null : dayOf(photo.at));
     files.set(withPhotos(target, [...target.photos, photo]));
   });
-  return { ...files.done(), added };
+  return { ...files.done(), added, whole: whole.size };
 }
 
 // The person says these photos of a memory are from another day, or of another

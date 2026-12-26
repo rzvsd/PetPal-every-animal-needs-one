@@ -13,6 +13,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         initialPlugins.add(SafePushNotificationsPlugin.class);
+        initialPlugins.add(MemoryKeeperPlugin.class);
         super.onCreate(savedInstanceState);
     }
 

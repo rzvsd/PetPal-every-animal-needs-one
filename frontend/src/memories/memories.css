@@ -47,6 +47,8 @@
 .mm-date::first-letter, .mm-title::first-letter { text-transform: uppercase; }
 .mm-title { margin: 4px 0 8px; font-size: 40px; line-height: 1.05; text-wrap: balance; }
 .mm-facts { font-size: 16px; }
+/* Only seen when there is a lot to open, or a copy to bring back. */
+.mm-opening { position: absolute; inset: 45% 24px auto; text-align: center; font-size: 16px; color: var(--mm-sand); animation: mm-appear 300ms 600ms backwards; }
 .mm-only { margin-top: 8px; font-size: 14px; color: var(--mm-sand); }
 .mm-more { display: flex; align-items: center; gap: 2px; min-height: 40px; font-size: 16px; font-weight: 600; color: var(--mm-sand); }
 

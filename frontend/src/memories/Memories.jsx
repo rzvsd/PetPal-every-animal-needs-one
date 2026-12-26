@@ -9,6 +9,7 @@ import AllMemories from './AllMemories';
 import { filePhotos, movePhotos, removeMemory, removePhoto, replaceMemory, undoBoth } from './filing';
 import { prepareMedia } from './media';
 import { applyChanges, listMemories, tidy } from './memoryStore';
+import { restoreCopy, saveToGallery } from './safeCopy';
 import { MemoryPage, WalksPage } from './MemoryPage';
 import { MemorySheet, WhichDay } from './MemorySheet';
 import { Paw, Photo, Route, useFormat } from './parts';
@@ -89,7 +90,7 @@ export default function Memories({ owner, onLeave }) {
   const walksMost = animal?.species === 'DOG';
 
   const say = useCallback((text, undo) => setToast({ text, undo }), []);
-  const load = useCallback(() => listMemories(owner).then(setMemories, () => { setMemories([]); say(t('memories.loadFailed')); }), [owner, t, say]);
+  const load = useCallback(() => restoreCopy(owner).catch(error => console.warn('Memories not brought back', error?.message)).then(() => listMemories(owner)).then(setMemories, () => { setMemories([]); say(t('memories.loadFailed')); }), [owner, t, say]);
   useEffect(() => { tidy().catch(error => console.warn('Memories not tidied', error?.message)); }, []);
   // A walk that has just ended is a new memory.
   useEffect(() => { load(); }, [load, notice?.key]);
@@ -175,11 +176,12 @@ export default function Memories({ owner, onLeave }) {
       const filed = filePhotos({ photos, into, memories: await listMemories(owner), owner, animal });
       const text = [
         filed.added.length > 0 && fmt(t(animal ? 'memories.addedFor' : 'memories.added'), { name: animal?.name, what: format.pictures(filed.added) }),
-        photos.length > filed.added.length && fmt(t('memories.alreadyHere'), { n: photos.length - filed.added.length }),
+        filed.whole > 0 && fmt(t('memories.whole'), { n: filed.whole }),
+        photos.length > filed.added.length + filed.whole && fmt(t('memories.alreadyHere'), { n: photos.length - filed.added.length - filed.whole }),
         failed.TOO_LONG > 0 && fmt(t('memories.tooLong'), { n: failed.TOO_LONG }),
         failed.OTHER > 0 && fmt(t('memories.unreadable'), { n: failed.OTHER }),
       ].filter(Boolean).join(' ');
-      if (!filed.added.length) { say(text); return; }
+      if (!filed.put.length) { say(text); return; }
       await applyChanges(filed);
       await load();
       setGoTo(filed.put.reduce((a, b) => (b.startedAt > a.startedAt ? b : a)).id);
@@ -201,9 +203,10 @@ export default function Memories({ owner, onLeave }) {
     if (!file) return;
     // The walk may end meanwhile; everything waits until the photo is in it.
     setAdding({ done: 1, total: 1 });
+    const inGallery = await saveToGallery(file);
     try {
       await addPhoto({ ...await prepareMedia(file), at: Date.now(), arrived: false });
-      say(t('memories.photoSaved'));
+      say(t(inGallery ? 'memories.photoSavedTwice' : 'memories.photoSaved'));
     } catch (error) {
       console.warn('Photo not saved', error?.message);
       say(t('memories.photoFailed'));
@@ -258,7 +261,8 @@ export default function Memories({ owner, onLeave }) {
         onScroll={event => setPage(Math.round(event.currentTarget.scrollTop / event.currentTarget.clientHeight))}>
         {pages.map((item, i) => (item.walks ? <WalksPage key={item.id} walks={item.walks} onOpen={open} />
           : <MemoryPage key={item.id} memory={item.memory} isNew={item.id === notice?.id} near={Math.abs(i - page) < 2} current={i === page && !quiet && !opened} reduced={reduced}
-            onOpen={open} onAdd={i === 0 && item.memory.kind === 'walk' && !item.memory.photos.length ? pickPhotos : null} />))}
+            onOpen={open} onFull={() => pickPhotos(null)} onAdd={i === 0 && item.memory.kind === 'walk' && !item.memory.photos.length ? pickPhotos : null} />))}
+        {!memories && <p className="mm-opening">{t('memories.opening')}</p>}
         {memories && !shown.length && <article className="mm-memory">
           <img key={animal?.id} src={animal?.photoUrls?.[0] || EMPTY_PICTURE} alt="" className="mm-picture"
             onError={event => { if (!event.currentTarget.src.endsWith(EMPTY_PICTURE)) event.currentTarget.src = EMPTY_PICTURE; }} />
