@@ -1,7 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The backup rules belong to Memories, which is only in PetPal Dev for now. -->
+<!-- All of this belongs to Memories, which is only in PetPal Dev for now:
+     the backup rules, and seeing the camera app, so that Photo on a walk opens
+     the camera. Without it Android shows the gallery instead. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
+    <queries>
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
+    </queries>
+
     <application
         android:dataExtractionRules="@xml/memories_backup_rules"
         android:fullBackupContent="@xml/memories_backup_rules_android_11"
