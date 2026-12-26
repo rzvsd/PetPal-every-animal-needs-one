@@ -44,7 +44,8 @@ it('keeps the day of the memory that photos are added to', () => {
   expect(older.put).toHaveLength(1);
   expect(older.put[0].startedAt).toBe(at(7, 14, 9));
   const lost = filePhotos({ ...place, photos: [photo('x', null)] }).put;
-  expect(filePhotos({ ...place, memories: lost, into: lost[0].id, photos: [photo('b', at(2, 1))] }).put[0].startedAt).toBe(0);
+  const mixed = filePhotos({ ...place, memories: lost, into: lost[0].id, photos: [photo('b', at(2, 1)), photo('y', null)] });
+  expect(mixed.put.map(memory => [memory.startedAt, ids(memory)])).toEqual([[at(2, 1), ['b']], [0, ['x', 'y']]]);
 });
 
 it('gives photos to another animal, each on its own day', () => {

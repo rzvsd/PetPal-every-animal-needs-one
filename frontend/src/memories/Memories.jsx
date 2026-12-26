@@ -199,12 +199,16 @@ export default function Memories({ owner, onLeave }) {
     const [file] = event.target.files;
     event.target.value = '';
     if (!file) return;
+    // The walk may end meanwhile; everything waits until the photo is in it.
+    setAdding({ done: 1, total: 1 });
     try {
       await addPhoto({ ...await prepareMedia(file), at: Date.now(), arrived: false });
       say(t('memories.photoSaved'));
     } catch (error) {
       console.warn('Photo not saved', error?.message);
       say(t('memories.photoFailed'));
+    } finally {
+      setAdding(null);
     }
   };
 
@@ -231,6 +235,8 @@ export default function Memories({ owner, onLeave }) {
   // The photos without a day were saved together; an answer moves them, and the
   // ones left out of it are asked about next.
   const answerDay = async (day, ids) => {
+    if (Date.now() < lockedUntil.current) return;
+    lockedUntil.current = Date.now() + TAP_GUARD_MS;
     const { photos, filed, text } = undated;
     const rest = photos.filter(photo => !ids.includes(photo.id));
     const moved = move(memories.find(memory => memory.photos.some(photo => photo.id === ids[0])), ids, day);

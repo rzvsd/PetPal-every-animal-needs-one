@@ -55,16 +55,17 @@ function filer({ memories, owner, animal }) {
 }
 
 // Photos picked from the gallery. `into` is the id of the memory they were added
-// from, which keeps its day; without it, each photo finds its own place.
+// from, which keeps its day. Without it, or when that memory has no day to
+// give, each photo finds its own place.
 // Picking the same photo again adds nothing.
 export function filePhotos({ photos, into = null, ...place }) {
   const files = filer(place);
   const here = new Set(files.mine().flatMap(memory => memory.photos.map(photo => photo.key)));
   const added = photos.filter(photo => !here.has(photo.key) && here.add(photo.key));
   added.forEach(photo => {
-    if (into) {
-      const memory = files.get(into);
-      const at = memory.kind === 'walk' ? photo.at : memory.startedAt ? onDay(dayOf(memory.startedAt), photo.at) : null;
+    const memory = into && files.get(into);
+    if (memory?.startedAt) {
+      const at = memory.kind === 'walk' ? photo.at : onDay(dayOf(memory.startedAt), photo.at);
       files.set(withPhotos(memory, [...memory.photos, { ...photo, at }]));
       return;
     }

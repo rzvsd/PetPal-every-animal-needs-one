@@ -75,8 +75,10 @@ export function WhichDay({ photos, onDay, onClose }) {
   const { t } = useApp();
   const [later, setLater] = useState([]);
   const ids = photos.map(photo => photo.id);
-  const now = ids.filter(id => !later.includes(id));
-  const answer = day => { if (now.length) onDay(day, now); setLater([]); };
+  const kept = ids.filter(id => !later.includes(id));
+  // With every photo left for later, they are the next question.
+  const now = kept.length ? kept : ids;
+  const answer = day => onDay(day, now);
   return <div className="mm-sheet">
     <h2>{t('memories.whichDay')}</h2>
     <p>{t('memories.whichDayWhy')}{photos.length > 1 && ` ${t('memories.whichDayLater')}`}</p>
