@@ -1,0 +1,83 @@
+// Puts photos and videos where they belong: with the walk they were taken on,
+// otherwise on their own day. Pure functions: they return what to write.
+
+// A photo from just before the walk started, or just after it ended, is part of it.
+const AROUND_WALK_MS = 5 * 60000;
+
+export const dayOf = at => {
+  const date = new Date(at);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+};
+// The same time of day on another day; noon when the time is not known.
+const onDay = (day, at) => {
+  const [year, month, date] = day.split('-').map(Number);
+  const clock = at === null ? [12] : [new Date(at).getHours(), new Date(at).getMinutes(), new Date(at).getSeconds()];
+  return new Date(year, month - 1, date, ...clock).getTime();
+};
+
+const inOrder = photos => [...photos].sort((a, b) => (a.at ?? Number.MAX_SAFE_INTEGER) - (b.at ?? Number.MAX_SAFE_INTEGER));
+
+function withPhotos(memory, photos) {
+  const sorted = inOrder(photos);
+  if (memory.kind === 'walk') return { ...memory, photos: sorted };
+  const dated = sorted.filter(photo => photo.at !== null);
+  return { ...memory, photos: sorted, startedAt: dated[0]?.at ?? 0, endedAt: dated[dated.length - 1]?.at ?? 0 };
+}
+
+// The changes one action makes, and how to take them back.
+function changes(before, after) {
+  const put = [...after.values()].filter(memory => memory.photos.length || memory.kind === 'walk');
+  const kept = new Set(put.map(memory => memory.id));
+  const old = [...after.keys()].map(id => before.get(id)).filter(Boolean);
+  const known = new Set(old.map(memory => memory.id));
+  return {
+    put, remove: old.filter(memory => !kept.has(memory.id)).map(memory => memory.id),
+    undo: { put: old, remove: put.filter(memory => !known.has(memory.id)).map(memory => memory.id) },
+  };
+}
+
+function filer({ memories, owner, animal }) {
+  const before = new Map(memories.map(memory => [memory.id, memory]));
+  const after = new Map();
+  const animalId = animal?.id || null;
+  const now = () => [...before.keys(), ...[...after.keys()].filter(id => !before.has(id))].map(id => after.get(id) || before.get(id));
+  const mine = () => now().filter(memory => memory.animalId === animalId || (memory.kind === 'walk' && !memory.animalId));
+  return {
+    mine,
+    get: id => after.get(id) || before.get(id),
+    set: memory => after.set(memory.id, memory),
+    walkAt: at => mine().find(memory => memory.kind === 'walk' && at >= memory.startedAt - AROUND_WALK_MS && at <= memory.endedAt + AROUND_WALK_MS),
+    // One set of moments for each day, and one for photos without a day.
+    momentsOn: day => mine().find(memory => memory.kind === 'moment' && memory.photos.length && (memory.startedAt ? dayOf(memory.startedAt) : null) === day)
+      || { id: crypto.randomUUID(), owner, kind: 'moment', animalId, animalName: animal?.name || '', photos: [], startedAt: 0, endedAt: 0 },
+    done: () => changes(before, after),
+  };
+}
+
+// Photos picked from the gallery. `into` is the memory they were added from;
+// without it, each one finds its own place. Picking the same photo again adds nothing.
+export function filePhotos({ photos, into = null, ...place }) {
+  const files = filer(place);
+  const here = new Set(files.mine().flatMap(memory => memory.photos.map(photo => photo.key)));
+  const added = photos.filter(photo => !here.has(photo.key) && here.add(photo.key));
+  added.forEach(photo => {
+    const target = into ? files.get(into)
+      : (photo.at !== null && files.walkAt(photo.at)) || files.momentsOn(photo.at === null ? null : dayOf(photo.at));
+    files.set(withPhotos(target, [...target.photos, photo]));
+  });
+  return { ...files.done(), added };
+}
+
+// The person says which day these photos of a memory are from.
+export function movePhotos({ memory, ids, day, ...place }) {
+  const files = filer(place);
+  const moving = memory.photos.filter(photo => ids.includes(photo.id));
+  files.set(withPhotos(memory, memory.photos.filter(photo => !ids.includes(photo.id))));
+  const target = files.momentsOn(day);
+  const note = target.note || (moving.length === memory.photos.length && memory.note);
+  files.set({ ...withPhotos(target, [...target.photos, ...moving.map(photo => ({ ...photo, at: onDay(day, photo.at), arrived: false }))]), ...(note && { note }) });
+  return files.done();
+}
+
+export const removePhoto = (memory, id) => ({ put: [withPhotos(memory, memory.photos.filter(photo => photo.id !== id))], remove: [], undo: { put: [memory], remove: [] } });
+export const removeMemory = memory => ({ put: [], remove: [memory.id], undo: { put: [memory], remove: [] } });

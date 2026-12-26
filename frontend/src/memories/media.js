@@ -1,0 +1,55 @@
+import { prepareImageForUpload } from '../services/imageUpload';
+import { dateOf } from './mediaDate';
+
+export const MAX_VIDEO_SECONDS = 60;
+const PHOTO_PX = 2048;
+const THUMB_PX = 360;
+const VIDEO_WAIT_MS = 15000;
+
+const failure = code => Object.assign(new Error(`Not added: ${code}`), { code });
+
+function next(video, event) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(failure('UNREADABLE')), VIDEO_WAIT_MS);
+    const settle = act => () => { clearTimeout(timer); act(); };
+    video.addEventListener(event, settle(resolve), { once: true });
+    video.addEventListener('error', settle(() => reject(failure('UNREADABLE'))), { once: true });
+  });
+}
+
+// Checks the length and takes the picture that stands for the video.
+async function stillOf(file) {
+  const video = document.createElement('video');
+  const url = URL.createObjectURL(file);
+  video.muted = true;
+  video.playsInline = true;
+  video.preload = 'auto';
+  try {
+    const loaded = next(video, 'loadeddata');
+    video.src = url;
+    await loaded;
+    if (video.duration > MAX_VIDEO_SECONDS + 1) throw failure('TOO_LONG');
+    const sought = next(video, 'seeked');
+    video.currentTime = Math.min(0.5, video.duration / 2);
+    await sought;
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext('2d').drawImage(video, 0, 0);
+    return await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.82));
+  } finally {
+    video.removeAttribute('src');
+    video.load();
+    URL.revokeObjectURL(url);
+  }
+}
+
+// One photo or video, ready to keep. Photos are made smaller, which also drops
+// where they were taken; videos stay whole.
+export async function prepareMedia(file) {
+  const video = file.type.startsWith('video/');
+  const { at, arrived } = await dateOf(file);
+  const picture = video ? await stillOf(file) : file;
+  const [blob, thumb] = await Promise.all([video ? file : prepareImageForUpload(file, PHOTO_PX), prepareImageForUpload(picture, THUMB_PX)]);
+  return { id: crypto.randomUUID(), key: `${file.size}:${at ?? file.name}`, at, arrived, video, blob, thumb, ...(video && { still: picture }) };
+}

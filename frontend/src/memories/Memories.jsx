@@ -1,13 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Camera, ChevronDown, ChevronUp, GalleryVertical } from 'lucide-react';
+import { Camera, ImagePlus, LayoutGrid, X } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import DialogLayer from '../components/DialogLayer';
 import { useReducedPetMotion } from '../components/Motion';
 import { useBackHandler } from '../navigation/backNavigation';
-import { prepareImageForUpload } from '../services/imageUpload';
 import { Avatar, fmt } from '../ui/kit';
-import { deleteMemory, listMemories } from './memoryStore';
-import { drawRoute } from './walkTracker';
+import AllMemories from './AllMemories';
+import { filePhotos, movePhotos, removeMemory, removePhoto } from './filing';
+import { prepareMedia } from './media';
+import { applyChanges, listMemories } from './memoryStore';
+import { MemoryPage, WalksPage } from './MemoryPage';
+import { MemorySheet, WhichDay } from './MemorySheet';
+import { Paw, Photo, Route, useFormat } from './parts';
+import { pagesOf, pageWith, yearsAgo } from './timeline';
 import { addPhoto, dismissNotice, endWalk, getWalkState, openLocationSettings, startWalk, subscribe } from './walkEngine';
 import { walkWords } from './words';
 import './memories.css';
@@ -15,67 +20,10 @@ import './memories.css';
 const EMPTY_PICTURE = `${process.env.PUBLIC_URL}/film/burst-match-c.jpg`;
 // A late or double tap never does the button's next job.
 const TAP_GUARD_MS = 700;
-
-const Paw = () => <svg width="42" height="42" viewBox="0 0 40 40" fill="currentColor" aria-hidden="true">
-  <ellipse cx="8" cy="18" rx="3.7" ry="5" transform="rotate(-24 8 18)" /><ellipse cx="15.5" cy="10" rx="3.9" ry="5.5" transform="rotate(-7 15.5 10)" />
-  <ellipse cx="24.5" cy="10" rx="3.9" ry="5.5" transform="rotate(7 24.5 10)" /><ellipse cx="32" cy="18" rx="3.7" ry="5" transform="rotate(24 32 18)" />
-  <path d="M20 18C15.5 18 9.5 25 9.5 30C9.5 33.8 12.5 35.5 15.5 35C17.3 34.7 18.4 34.2 20 34.2S22.7 34.7 24.5 35C27.5 35.5 30.5 33.8 30.5 30C30.5 25 24.5 18 20 18z" />
-</svg>;
-
-// Photos are kept as files; this gives one an address while it is on screen.
-function Photo({ blob, alt, className }) {
-  const [src, setSrc] = useState(null);
-  useEffect(() => {
-    const url = URL.createObjectURL(blob);
-    setSrc(url);
-    return () => URL.revokeObjectURL(url);
-  }, [blob]);
-  return src && <img src={src} alt={alt} className={className} />;
-}
-
-function Route({ path, className = '', stroke = 5, live = false, label }) {
-  const drawing = useMemo(() => drawRoute(path), [path]);
-  if (!drawing) return null;
-  return <svg className={`mm-route ${className}`} viewBox="0 0 300 240" role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
-    <path d={drawing.d} strokeWidth={stroke} />
-    <circle cx={drawing.start[0]} cy={drawing.start[1]} r={stroke * 1.6} className="is-start" />
-    {live && <circle cx={drawing.end[0]} cy={drawing.end[1]} r={stroke * 1.2} className="is-here" />}
-  </svg>;
-}
-
-function useFormat() {
-  const { t, lang } = useApp();
-  return useMemo(() => {
-    const locale = lang === 'ro' ? 'ro-RO' : 'en-GB';
-    const date = options => new Intl.DateTimeFormat(locale, options);
-    const day = date({ weekday: 'long' });
-    const full = date({ weekday: 'long', day: 'numeric', month: 'long' });
-    const km = new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-    return {
-      title: at => fmt(t('memories.walkTitle'), { day: day.format(at) }),
-      date: at => full.format(at),
-      figures: (ms, metres) => [fmt(t('memories.minutes'), { n: Math.max(1, Math.round(ms / 60000)) }),
-        metres !== null && fmt(t('memories.kilometres'), { n: km.format(metres / 1000) })].filter(Boolean).join(' · '),
-    };
-  }, [t, lang]);
-}
-
-function Memory({ memory, isNew, onOpen }) {
-  const { t } = useApp();
-  const format = useFormat();
-  const [first] = memory.photos;
-  return <article className={`mm-memory ${isNew ? 'is-new' : ''}`} data-testid="memory">
-    {first ? <Photo blob={first} alt={t('memories.photoAlt')} className="mm-picture" />
-      : <div className="mm-dusk"><Route path={memory.path} label={t('memories.routeAlt')} /></div>}
-    <button type="button" className="mm-caption" onClick={() => onOpen(memory)}>
-      <span className="mm-date">{format.date(memory.startedAt)}</span>
-      <span className="mm-title">{format.title(memory.startedAt)}</span>
-      <span className="mm-facts">{format.figures(memory.endedAt - memory.startedAt, memory.distance)}</span>
-      <span className="mm-more">{t('memories.more')}</span>
-      {first && <Route path={memory.path} className="is-mini" stroke={9} />}
-    </button>
-  </article>;
-}
+const TOAST_MS = 3500;
+const UNDO_MS = 8000;
+// In the first minute the walk can still be called off; see WORTH_SAVING_MS.
+const CANCEL_MS = 60000;
 
 function Walking({ walk }) {
   const { t } = useApp();
@@ -88,10 +36,10 @@ function Walking({ walk }) {
   const off = walk.location === 'off';
   const elapsed = Math.max(0, Date.now() - walk.startedAt);
   const facts = !off && !walk.found ? t('memories.looking')
-    : elapsed < 60000 && walk.distance < 50 ? t('memories.justStarted') : format.figures(elapsed, off ? null : walk.distance);
+    : elapsed < 60000 && walk.distance < 50 ? t('memories.justStarted') : format.walked(elapsed, off ? null : walk.distance);
   const last = walk.photos[walk.photos.length - 1];
   return <section className="mm-walk" data-testid="walking">
-    {last && <Photo blob={last} alt="" className="mm-picture" />}
+    {last && <Photo blob={last.blob} className="mm-picture" />}
     <div className="mm-walk-shade" />
     <p className="mm-out">{walk.animalName ? fmt(t('memories.outWith'), { name: walk.animalName }) : t('memories.out')}</p>
     {!off && <Route path={walk.path} className="is-live" live />}
@@ -104,61 +52,57 @@ function Walking({ walk }) {
   </section>;
 }
 
-const ENDED = { home: 'endedHome', still: 'endedStill', button: 'endedButton', closed: 'endedClosed' };
-
-function MemorySheet({ memory, onDelete }) {
+function EndWalk({ walk }) {
   const { t } = useApp();
-  const format = useFormat();
-  const [sure, setSure] = useState(false);
-  const { check } = memory;
-  const seconds = ms => fmt(t('memories.seconds'), { n: Math.round(ms / 1000) });
-  return <div className="mm-sheet">
-    <h2>{format.title(memory.startedAt)}</h2>
-    <p>{t('memories.private')}</p>
-    {memory.photos.length > 1 && <div className="mm-strip" role="group" aria-label={t('memories.photos')}>
-      {memory.photos.map((photo, i) => <Photo key={i} blob={photo} alt={t('memories.photoAlt')} />)}</div>}
-    <h3>{t('memories.check')}</h3>
-    <dl data-testid="walk-check">
-      <div><dt>{t('memories.checkEnded')}</dt><dd>{t(`memories.${ENDED[check.endedBy]}`)}</dd></div>
-      <div><dt>{t('memories.checkStart')}</dt><dd>{check.startDelayMs === null ? t('memories.checkNone')
-        : fmt(t('memories.checkStartValue'), { s: Math.round(check.startDelayMs / 1000), m: Math.round(check.startAccuracy) })}</dd></div>
-      <div><dt>{t('memories.checkFixes')}</dt><dd>{check.fixes}</dd></div>
-      <div><dt>{t('memories.checkGap')}</dt><dd>{seconds(check.longestGapMs)}</dd></div>
-    </dl>
-    <button type="button" className="mm-delete" onClick={() => (sure ? onDelete() : setSure(true))}>{t(sure ? 'memories.removeSure' : 'memories.remove')}</button>
-  </div>;
+  const [early, setEarly] = useState(() => Date.now() - walk.startedAt < CANCEL_MS);
+  useEffect(() => {
+    if (!early) return undefined;
+    const timer = setTimeout(() => setEarly(false), walk.startedAt + CANCEL_MS - Date.now());
+    return () => clearTimeout(timer);
+  }, [early, walk.startedAt]);
+  return <button type="button" className="mm-side is-right is-word" data-testid="end-walk" onClick={() => endWalk()}>{t(early && !walk.photos.length ? 'memories.cancel' : 'memories.endNow')}</button>;
 }
 
 export default function Memories({ owner, onLeave }) {
   const { t, myAnimals, selectedAnimalId } = useApp();
+  const format = useFormat();
   const reduced = useReducedPetMotion();
   const { walk, notice } = useSyncExternalStore(subscribe, getWalkState);
   const [memories, setMemories] = useState(null);
   const [chosen, setChosen] = useState(null);
   const [opened, setOpened] = useState(null);
-  const [toast, setToast] = useState('');
+  const [undated, setUndated] = useState(null);
+  const [showAll, setShowAll] = useState(false);
+  const [toast, setToast] = useState(null);
+  const [adding, setAdding] = useState(null);
   const [page, setPage] = useState(0);
+  const [goTo, setGoTo] = useState(null);
   const feed = useRef(null);
   const camera = useRef(null);
+  const gallery = useRef(null);
+  const addInto = useRef(null);
+  const note = useRef(null);
   const lockedUntil = useRef(0);
   const animal = myAnimals.find(item => item.id === (chosen || selectedAnimalId)) || myAnimals[0] || null;
   const walking = Boolean(walk);
+  // Both ways to add are always there. The big one is what this animal does most.
+  const walksMost = animal?.species === 'DOG';
 
-  const load = useCallback(() => listMemories(owner).then(setMemories, () => { setMemories([]); setToast(t('memories.loadFailed')); }), [owner, t]);
+  const say = useCallback((text, undo) => setToast({ text, undo }), []);
+  const load = useCallback(() => listMemories(owner).then(setMemories, () => { setMemories([]); say(t('memories.loadFailed')); }), [owner, t, say]);
   // A walk that has just ended is a new memory.
   useEffect(() => { load(); }, [load, notice?.key]);
 
   useEffect(() => {
     if (!notice) return;
     lockedUntil.current = Date.now() + TAP_GUARD_MS;
-    setToast(t(`memories.${notice.kind}`));
+    say(t(`memories.${notice.kind}`));
     if (notice.animalId) setChosen(notice.animalId);
-  }, [notice, t]);
-  // Once the new memory is in the list, it is the one on screen.
-  useEffect(() => { if (getWalkState().notice?.kind === 'saved') feed.current?.scrollTo({ top: 0 }); }, [memories]);
+    if (notice.id) setGoTo(notice.id);
+  }, [notice, t, say]);
   useEffect(() => {
     if (!toast) return undefined;
-    const timer = setTimeout(() => setToast(''), 3500);
+    const timer = setTimeout(() => setToast(null), toast.undo ? UNDO_MS : TOAST_MS);
     return () => clearTimeout(timer);
   }, [toast]);
 
@@ -166,16 +110,80 @@ export default function Memories({ owner, onLeave }) {
   // the app away, as the phone's own Back does, and the walk goes on.
   useBackHandler(!walking, onLeave, 1);
 
-  const shown = (memories || []).filter(memory => !animal || !memory.animalId || memory.animalId === animal.id);
-  const atEnd = page >= shown.length - 1;
+  const shown = useMemo(() => (memories || []).filter(memory => !animal || !memory.animalId || memory.animalId === animal.id), [memories, animal]);
+  const pages = useMemo(() => pagesOf(shown), [shown]);
+  const ago = useMemo(() => yearsAgo(shown, Date.now()), [shown]);
 
-  const press = () => {
+  // Once a memory that was asked for is in the list, it is the one on screen.
+  useEffect(() => {
+    const index = goTo ? pageWith(pages, goTo) : -1;
+    if (index < 0) return;
+    feed.current.scrollTo({ top: index * feed.current.clientHeight });
+    setPage(index);
+    setGoTo(null);
+  }, [goTo, pages]);
+
+  const guarded = act => () => {
     if (Date.now() < lockedUntil.current) return;
     lockedUntil.current = Date.now() + TAP_GUARD_MS;
-    if (walking) { camera.current.click(); return; }
     dismissNotice();
-    setToast('');
-    startWalk({ owner, animal, words: walkWords(t, animal?.name) });
+    setToast(null);
+    act();
+  };
+  const takePicture = guarded(() => camera.current.click());
+  const walkOut = guarded(() => startWalk({ owner, animal, words: walkWords(t, animal?.name) }));
+  const pickPhotos = into => guarded(() => { addInto.current = into; gallery.current.click(); })();
+
+  // Writes a change, and offers to take it back.
+  const change = async (changes, text, after = () => {}) => {
+    try {
+      await applyChanges(changes);
+      say(text, async () => {
+        try { await applyChanges(changes.undo); say(t('memories.undone')); }
+        catch { say(t('errors.generic')); }
+        load();
+      });
+      after();
+    } catch (error) {
+      console.warn('Memory not changed', error?.message);
+      say(t('memories.notSaved'));
+    }
+    await load();
+  };
+
+  const addPictures = async event => {
+    const files = [...event.target.files];
+    event.target.value = '';
+    if (!files.length) return;
+    const into = addInto.current;
+    const photos = [];
+    const failed = { TOO_LONG: 0, OTHER: 0 };
+    for (const file of files) {
+      setAdding({ done: photos.length + failed.TOO_LONG + failed.OTHER + 1, total: files.length });
+      // One at a time: a phone cannot hold twenty full photos open at once.
+      try { photos.push(await prepareMedia(file)); }
+      catch (error) {
+        console.warn('Not added', error?.message);
+        failed[error?.code === 'TOO_LONG' ? 'TOO_LONG' : 'OTHER'] += 1;
+      }
+    }
+    // Read again: a walk may have ended while the pictures were being prepared.
+    const filed = filePhotos({ photos, into, memories: await listMemories(owner), owner, animal });
+    const lines = [
+      filed.added.length > 0 && fmt(t(animal ? 'memories.addedFor' : 'memories.added'), { name: animal?.name, what: format.pictures(filed.added) }),
+      photos.length > filed.added.length && fmt(t('memories.alreadyHere'), { n: photos.length - filed.added.length }),
+      failed.TOO_LONG > 0 && fmt(t('memories.tooLong'), { n: failed.TOO_LONG }),
+      failed.OTHER > 0 && fmt(t('memories.unreadable'), { n: failed.OTHER }),
+    ].filter(Boolean).join(' ');
+    if (filed.added.length) {
+      await change(filed, lines, () => {
+        const newest = filed.put.reduce((a, b) => (b.startedAt > a.startedAt ? b : a));
+        setGoTo(newest.id);
+        const lost = into ? [] : filed.added.filter(photo => photo.at === null);
+        if (lost.length) setUndated({ id: filed.put.find(memory => !memory.startedAt).id, photos: lost });
+      });
+    } else say(lines);
+    setAdding(null);
   };
 
   const takePhoto = async event => {
@@ -183,35 +191,53 @@ export default function Memories({ owner, onLeave }) {
     event.target.value = '';
     if (!file) return;
     try {
-      await addPhoto(await prepareImageForUpload(file, 1600));
-      setToast(t('memories.photoSaved'));
+      await addPhoto({ ...await prepareMedia(file), at: Date.now(), arrived: false });
+      say(t('memories.photoSaved'));
     } catch (error) {
       console.warn('Photo not saved', error?.message);
-      setToast(t('memories.photoFailed'));
+      say(t('memories.photoFailed'));
     }
   };
 
-  const remove = async () => {
-    const { id } = opened;
+  const open = memory => { note.current = memory.note || ''; setOpened(memory); };
+  const closeSheet = () => {
+    const memory = opened;
     setOpened(null);
-    dismissNotice();
-    try { await deleteMemory(id); setToast(t('memories.removed')); }
-    catch { setToast(t('errors.generic')); }
-    load();
+    if (memory && note.current !== (memory.note || '')) {
+      change({ put: [{ ...memory, note: note.current }], remove: [], undo: { put: [memory], remove: [] } }, t('memories.saved'));
+    }
+  };
+  const fromSheet = (changes, text, after) => { setOpened(null); dismissNotice(); change(changes, text, after); };
+  // What is in the sheet now, with words that were typed but not saved yet.
+  const inSheet = () => (note.current === (opened.note || '') ? opened : { ...opened, note: note.current });
+  const move = (memory, ids, day) => {
+    const changes = movePhotos({ memory, ids, day, memories, owner, animal: memory.animalId && { id: memory.animalId, name: memory.animalName } });
+    return [changes, t('memories.moved'), () => setGoTo(changes.put[changes.put.length - 1].id)];
+  };
+  const answerDay = day => {
+    const { id, photos } = undated;
+    setUndated(null);
+    change(...move(memories.find(memory => memory.id === id), photos.map(photo => photo.id), day));
   };
 
-  const turn = () => feed.current?.scrollTo({ top: atEnd ? 0 : (page + 1) * feed.current.clientHeight, behavior: reduced ? 'auto' : 'smooth' });
+  const photosButton = { label: t(walksMost ? 'memories.photosShort' : 'memories.addPhotos'), icon: ImagePlus, press: () => pickPhotos(null), id: 'add-photos' };
+  const walkButton = { label: t('memories.walk'), icon: Paw, press: walkOut, id: 'start-walk' };
+  const [big, small] = walksMost ? [walkButton, photosButton] : [photosButton, walkButton];
+  const main = walking ? { label: t('memories.photo'), icon: Camera, press: takePicture, id: 'take-photo' } : big;
+  const quiet = walking || showAll;
 
   return <main className="mm" data-testid="memories">
-    <div className="mm-home" inert={walking}>
+    <div className="mm-home" inert={quiet}>
       <div className="mm-feed" ref={feed} role="region" aria-label={t('memories.feed')} tabIndex={0}
         onScroll={event => setPage(Math.round(event.currentTarget.scrollTop / event.currentTarget.clientHeight))}>
-        {shown.map(memory => <Memory key={memory.id} memory={memory} isNew={memory.id === notice?.id} onOpen={setOpened} />)}
+        {pages.map((item, i) => (item.walks ? <WalksPage key={item.id} walks={item.walks} onOpen={open} onAll={() => setShowAll(true)} />
+          : <MemoryPage key={item.id} memory={item.memory} isNew={item.id === notice?.id} near={Math.abs(i - page) < 2} current={i === page && !quiet && !opened} reduced={reduced}
+            onOpen={open} onAdd={i === 0 && item.memory.kind === 'walk' && !item.memory.photos.length ? pickPhotos : null} />))}
         {memories && !shown.length && <article className="mm-memory">
           <img key={animal?.id} src={animal?.photoUrls?.[0] || EMPTY_PICTURE} alt="" className="mm-picture"
             onError={event => { if (!event.currentTarget.src.endsWith(EMPTY_PICTURE)) event.currentTarget.src = EMPTY_PICTURE; }} />
           <div className="mm-caption"><span className="mm-title">{animal ? fmt(t('memories.hello'), { name: animal.name }) : t('memories.helloAnyone')}</span>
-            <span className="mm-facts">{t('memories.empty')}</span></div>
+            <span className="mm-facts">{t(walksMost ? 'memories.emptyWalks' : 'memories.empty')}</span></div>
         </article>}
       </div>
       <div className="mm-top">
@@ -219,22 +245,34 @@ export default function Memories({ owner, onLeave }) {
           aria-pressed={item.id === animal?.id} aria-label={item.name} onClick={() => { setChosen(item.id); setPage(0); feed.current?.scrollTo({ top: 0 }); }}>
           <Avatar src={item.photoUrls?.[0]} name={item.name} species={item.species} size={48} className="is-round" />
           {item.id === animal?.id && <span>{item.name}</span>}</button>)}</div>
-        <button type="button" className="mm-leave" onClick={onLeave} aria-label={t('memories.leave')}><GalleryVertical size={26} aria-hidden="true" /></button>
+        <button type="button" className="mm-leave" onClick={onLeave} aria-label={t('memories.leave')}><X size={26} aria-hidden="true" /></button>
       </div>
+      {/* It shares its place with the messages, which go first. */}
+      {ago && !toast && !adding && page === 0 && pages[0].id !== ago.memory.id && <button type="button" className="mm-ago" data-testid="years-ago" onClick={() => setGoTo(ago.memory.id)}>
+        <Photo blob={ago.memory.photos[0].thumb} /><span>{format.yearsAgo(ago.years)}</span></button>}
     </div>
     {walking && <Walking walk={walk} />}
-    <div className="mm-dock">
-      {!walking && shown.length > 1 && <button type="button" className="mm-side is-left" onClick={turn}>
-        {t(atEnd ? 'memories.newest' : 'memories.older')}{atEnd ? <ChevronUp size={18} aria-hidden="true" /> : <ChevronDown size={18} aria-hidden="true" />}</button>}
-      <button type="button" className="mm-one" data-testid="one-button" onClick={press}>
-        <b>{walking ? <Camera size={38} aria-hidden="true" /> : <Paw />}</b>
-        <span>{t(walking ? 'memories.photo' : 'memories.walk')}</span></button>
-      {walking && <button type="button" className="mm-side is-right" data-testid="end-walk" onClick={() => endWalk()}>{t('memories.endNow')}</button>}
+    <div className="mm-dock" inert={showAll || Boolean(adding)}>
+      {!walking && shown.length > 1 && <button type="button" className="mm-side is-left" data-testid="show-all" onClick={() => setShowAll(true)}><b><LayoutGrid size={24} aria-hidden="true" /></b><span>{t('memories.showAll')}</span></button>}
+      <button type="button" className="mm-one" data-testid={main.id} onClick={main.press}><b><main.icon size={38} aria-hidden="true" /></b><span>{main.label}</span></button>
+      {walking ? <EndWalk key={walk.id} walk={walk} />
+        : <button type="button" className="mm-side is-right" data-testid={small.id} onClick={small.press}><b><small.icon size={24} aria-hidden="true" /></b><span>{small.label}</span></button>}
     </div>
+    {showAll && <AllMemories memories={shown} animalName={animal?.name} from={pages[page]?.id} onClose={() => setShowAll(false)}
+      onPick={memory => { setShowAll(false); if (pages[pageWith(pages, memory.id)].walks) open(memory); setGoTo(memory.id); }} />}
     <input ref={camera} type="file" accept="image/*" capture="environment" hidden data-testid="walk-camera" onChange={takePhoto} />
-    <p className={`mm-toast ${toast ? 'is-on' : ''}`} role="status">{toast}</p>
-    <DialogLayer open={Boolean(opened)} onClose={() => setOpened(null)} sheet draggable label={t('memories.more')}>
-      {opened && <MemorySheet memory={opened} onDelete={remove} />}
+    <input ref={gallery} type="file" accept="image/*,video/*" multiple hidden data-testid="gallery" onChange={addPictures} />
+    <div className={`mm-toast ${toast || adding ? 'is-on' : ''}`}><p role="status">{adding ? fmt(t('memories.adding'), adding) : toast?.text}</p>
+      {!adding && toast?.undo && <button type="button" onClick={toast.undo}>{t('memories.undo')}</button>}</div>
+    <DialogLayer open={Boolean(opened)} onClose={closeSheet} sheet draggable label={t('memories.more')}>
+      {opened && <MemorySheet memory={opened} onNote={text => { note.current = text; }}
+        onAdd={() => { closeSheet(); pickPhotos(opened.id); }}
+        onDay={day => fromSheet(...move(inSheet(), opened.photos.map(photo => photo.id), day))}
+        onRemovePhoto={id => fromSheet(removePhoto(inSheet(), id), t('memories.removed'))}
+        onDelete={() => fromSheet(removeMemory(opened), t('memories.removed'))} />}
+    </DialogLayer>
+    <DialogLayer open={Boolean(undated)} onClose={() => setUndated(null)} sheet draggable label={t('memories.whichDay')}>
+      {undated && <WhichDay photos={undated.photos} onDay={answerDay} onClose={() => setUndated(null)} />}
     </DialogLayer>
   </main>;
 }

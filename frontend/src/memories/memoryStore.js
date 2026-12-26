@@ -31,16 +31,24 @@ async function run(stores, mode, work) {
   });
 }
 
+// The first test version kept a walk's photos as bare files.
+const read = memory => memory && { ...memory, photos: memory.photos.map((photo, i) => (photo instanceof Blob
+  ? { id: `${memory.id}-${i}`, key: `${memory.id}-${i}`, at: memory.startedAt, arrived: false, video: false, blob: photo, thumb: photo } : photo)) };
+
 export async function listMemories(owner) {
   const all = await run([MEMORIES], 'readonly', store => store.index('owner').getAll(owner));
-  return all.sort((a, b) => b.startedAt - a.startedAt);
+  return all.map(read).sort((a, b) => b.startedAt - a.startedAt);
 }
-export const getMemory = id => run([MEMORIES], 'readonly', store => store.get(id));
+export const getMemory = id => run([MEMORIES], 'readonly', store => store.get(id)).then(read);
 export const putMemory = memory => run([MEMORIES], 'readwrite', store => store.put(memory));
-export const deleteMemory = id => run([MEMORIES], 'readwrite', store => store.delete(id));
+// Several memories change together or not at all.
+export const applyChanges = ({ put, remove }) => run([MEMORIES], 'readwrite', store => {
+  remove.forEach(id => store.delete(id));
+  put.forEach(memory => store.put(memory));
+});
 
 // The walk in progress, kept so it survives the app being closed.
-export const readActive = () => run([ACTIVE], 'readonly', store => store.get(CURRENT));
+export const readActive = () => run([ACTIVE], 'readonly', store => store.get(CURRENT)).then(read);
 export const writeActive = walk => run([ACTIVE], 'readwrite', store => store.put(walk, CURRENT));
 export const clearActive = () => run([ACTIVE], 'readwrite', store => store.delete(CURRENT));
 
