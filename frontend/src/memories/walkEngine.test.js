@@ -1,11 +1,13 @@
 import { Capacitor } from '@capacitor/core';
 import { BackgroundGeolocation } from '@capgo/background-geolocation';
+import { Keeper } from './keeper';
 import * as store from './memoryStore';
 
 vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: vi.fn() } }));
 vi.mock('@capgo/background-geolocation', () => ({
   BackgroundGeolocation: { start: vi.fn(), stop: vi.fn(), getLocationLog: vi.fn(), clearLocationLog: vi.fn(), openSettings: vi.fn(), checkPermissions: vi.fn() },
 }));
+vi.mock('./keeper', () => ({ Keeper: { guardWalk: vi.fn(async () => {}), releaseWalk: vi.fn(async () => {}) } }));
 vi.mock('./memoryStore', () => ({
   readActive: vi.fn(), writeActive: vi.fn(), clearActive: vi.fn(), saveWalk: vi.fn(), getMemory: vi.fn(), putMemory: vi.fn(),
 }));
@@ -86,6 +88,55 @@ test('a walk found hours later is saved up to the last known moment', async () =
   expect(await restore()).toBe(true);
   expect(saved()).toMatchObject({ endedAt: lastSeen, check: { endedBy: 'closed' } });
   expect(BackgroundGeolocation.start).not.toHaveBeenCalled();
+});
+
+test('a walk that came home while PetPal was closed ends at the moment of arrival', async () => {
+  store.readActive.mockResolvedValue(active);
+  // GPS goes quiet indoors, a minute after coming home.
+  log = loop.slice(0, 67);
+  vi.setSystemTime(T0 + 5 * 60 * MIN);
+  expect(await restore()).toBe(true);
+  expect(saved().check.endedBy).toBe('home');
+  expect(saved().endedAt).toBeLessThan(T0 + 12 * MIN);
+  expect(Keeper.releaseWalk).toHaveBeenCalled();
+});
+
+test('a phone that went silent was not standing still: what is known is saved', async () => {
+  store.readActive.mockResolvedValue(active);
+  log = Array.from({ length: 31 }, (_, i) => fix(i / 6, 0));
+  const lastSeen = log.at(-1).time;
+  vi.setSystemTime(T0 + 6 * 60 * MIN);
+  expect(await restore()).toBe(true);
+  expect(saved()).toMatchObject({ endedAt: lastSeen, check: { endedBy: 'closed' } });
+});
+
+test('a walk of which nothing is known is not dropped in silence', async () => {
+  store.readActive.mockResolvedValue(active);
+  vi.setSystemTime(T0 + 6 * 60 * MIN);
+  expect(await restore()).toBe(true);
+  expect(store.saveWalk).not.toHaveBeenCalled();
+  expect(engine.getWalkState().notice.kind).toBe('lost');
+});
+
+test('the walk goes on when PetPal is closed, and sends its places nowhere', async () => {
+  await start();
+  const { url } = BackgroundGeolocation.start.mock.calls[0][0];
+  expect(url).toBeTruthy();
+  expect(() => new URL(url)).toThrow();
+  expect(Keeper.guardWalk).toHaveBeenCalledWith({});
+});
+
+test('a walk picked up again still knows where home is', async () => {
+  store.readActive.mockResolvedValue(active);
+  log = loop.slice(0, 20);
+  vi.setSystemTime(log.at(-1).time + MIN);
+  await restore();
+  expect(Keeper.guardWalk).toHaveBeenCalledWith({ latitude: loop[0].latitude, longitude: loop[0].longitude });
+});
+
+test('location left on without a walk is turned off', async () => {
+  expect(await restore()).toBe(false);
+  expect(BackgroundGeolocation.stop).toHaveBeenCalled();
 });
 
 test("another account never sees someone else's walk", async () => {

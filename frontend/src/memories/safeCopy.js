@@ -1,5 +1,6 @@
-import { Capacitor, registerPlugin } from '@capacitor/core';
+import { Capacitor } from '@capacitor/core';
 import { dayOf } from './filing';
+import { Keeper } from './keeper';
 import { forgetMemories, isSettled, listMemories, settle } from './memoryStore';
 
 // What survives a lost phone, without a PetPal server: a small copy of the
@@ -7,7 +8,6 @@ import { forgetMemories, isSettled, listMemories, settle } from './memoryStore';
 // Android's own backup saves. Android brings the folder back when PetPal is
 // installed again, and the memories return from it. The full photos and videos
 // stay in the phone's gallery.
-const Keeper = registerPlugin('MemoryKeeper');
 const onPhone = () => Capacitor.isNativePlatform();
 
 // Android saves nothing at all of an app with more than 25 MB, so this stays well under.

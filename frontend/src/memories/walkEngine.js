@@ -1,5 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 import { BackgroundGeolocation } from '@capgo/background-geolocation';
+import { Keeper } from './keeper';
 import { addFix, createTrack, endNow, tick } from './walkTracker';
 import { clearActive, getMemory, putMemory, readActive, saveWalk, writeActive } from './memoryStore';
 
@@ -8,7 +9,7 @@ import { clearActive, getMemory, putMemory, readActive, saveWalk, writeActive } 
 //
 // On the phone the location plugin also writes every fix to a log from native
 // code. That log is the truth: whenever the app comes back to the screen, or
-// starts again after Android closed it, the walk is rebuilt from the log.
+// starts again after it was closed, the walk is rebuilt from the log.
 
 const TICK_MS = 15000;
 // Reopened later than this after the last fix, the walk is saved as it was.
@@ -16,6 +17,10 @@ const RESUME_WITHIN_MS = 30 * 60000;
 // Shorter than this without a photo was a mistaken tap.
 const WORTH_SAVING_MS = 60000;
 const LOG_PAGE = 5000;
+// With an address to send locations to, the plugin goes on when the person
+// closes PetPal; without one it stops there. This is no address, so that nothing
+// is ever sent: each try ends on the phone. The log is all that is needed.
+const NOWHERE = 'none';
 
 const listeners = new Set();
 let walk = null;
@@ -41,7 +46,7 @@ function emit() {
 export const subscribe = listener => { listeners.add(listener); return () => listeners.delete(listener); };
 export const getWalkState = () => state;
 
-// What just happened: 'saved' (with the memory), 'nothing' or 'failed'.
+// What just happened: 'saved' (with the memory), 'nothing', 'lost' or 'failed'.
 function tell(kind, memory) { notice = { kind, id: memory?.id || null, animalId: memory?.animalId || null, key: Date.now() }; }
 export function dismissNotice() { if (notice) { notice = null; emit(); } }
 
@@ -131,7 +136,7 @@ function startLocation(words, retry = true) {
     backgroundTitle: words.title, backgroundMessage: words.message,
     requestPermissions: true, stale: false, distanceFilter: 0, minIntervalMs: 2000,
     // Indoors GPS goes quiet; Wi-Fi based fixes notice that you are home.
-    networkFallback: true, locationLog: true,
+    networkFallback: true, locationLog: true, url: NOWHERE,
   }, (fix, error) => {
     if (walk?.id !== current.id) return;
     if (!error) { receive(fix); return; }
@@ -143,6 +148,12 @@ function startLocation(words, retry = true) {
     // In a browser, code 3 only means that this fix took too long.
     if (error.code !== '3') locationOff(walk);
   }).catch(() => locationOff(walk));
+  if (usesLog()) Keeper.guardWalk(track.start ? { latitude: track.start[0], longitude: track.start[1] } : {}).catch(() => {});
+}
+
+async function stopLocation() {
+  await BackgroundGeolocation.stop().catch(() => {});
+  if (usesLog()) await Keeper.releaseWalk().catch(() => {});
 }
 
 export async function startWalk({ owner, animal, words }) {
@@ -169,7 +180,9 @@ export async function restoreWalk({ owner, wordsFor, isCurrent = () => true }) {
   await finishing;
   if (walk) return walk.owner === owner;
   const saved = await readActive().catch(() => null);
-  if (!saved || saved.owner !== owner) return false;
+  // Nobody could end a recording that belongs to no walk here.
+  if (saved === undefined || (saved && saved.owner !== owner)) { if (!walk) await stopLocation(); return false; }
+  if (!saved) return false;
   const rebuilt = createTrack(saved.startedAt);
   if (saved.location === 'on' && usesLog()) {
     try { (await readLog(saved.startedAt)).reduce(addFix, rebuilt); }
@@ -178,13 +191,14 @@ export async function restoreWalk({ owner, wordsFor, isCurrent = () => true }) {
   if (!isCurrent() || walk || finishing) return false;
   walk = saved;
   track = rebuilt;
-  tick(track, Date.now());
-  if (saved.location === 'on' && !track.ended) {
-    const lastSeen = track.lastFixAt ?? saved.startedAt;
-    if (Date.now() - lastSeen > RESUME_WITHIN_MS) {
-      endNow(track, lastSeen);
-      track.ended.reason = 'closed';
-    }
+  const lastSeen = track.lastFixAt ?? saved.startedAt;
+  const silent = saved.location === 'on' && Date.now() - lastSeen > RESUME_WITHIN_MS;
+  // GPS goes quiet at home. Anywhere else a long silence says nothing, least of
+  // all that the phone stood still, so the walk ends with the last thing known.
+  tick(track, silent && track.homeSince === null ? lastSeen : Date.now());
+  if (silent && !track.ended) {
+    endNow(track, lastSeen);
+    track.ended.reason = 'closed';
   }
   if (track.ended) { await finish(); return true; }
   watch();
@@ -207,14 +221,14 @@ function finish() {
         startAccuracy: track.startAccuracy, startDelayMs: track.firstFixAt === null ? null : track.firstFixAt - walk.startedAt,
       },
     };
-    await BackgroundGeolocation.stop().catch(() => {});
+    await stopLocation();
     try {
       if (memory.photos.length || memory.endedAt - memory.startedAt >= WORTH_SAVING_MS) {
         await saveWalk(memory);
         tell('saved', memory);
       } else {
         await clearActive();
-        tell('nothing');
+        tell(ended.reason === 'closed' ? 'lost' : 'nothing');
       }
     } catch (error) {
       // Storage is full or broken: keep the walk, so End now can try again.

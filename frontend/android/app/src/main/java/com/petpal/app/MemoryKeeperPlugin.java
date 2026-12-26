@@ -2,6 +2,7 @@ package com.petpal.app;
 
 import android.content.ContentResolver;
 import android.content.ContentValues;
+import android.location.Location;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
@@ -24,7 +25,8 @@ import org.json.JSONObject;
 /**
  * Keeps Memories safe without a PetPal server: photos taken on a walk go to the
  * phone's gallery, and a small copy of the memories goes to the one folder that
- * Android's own backup saves (see res/xml/memories_backup_rules.xml).
+ * Android's own backup saves (see res/xml/memories_backup_rules.xml). It also
+ * watches over a walk that goes on after PetPal is closed (see WalkGuard).
  */
 @CapacitorPlugin(name = "MemoryKeeper")
 public class MemoryKeeperPlugin extends Plugin {
@@ -136,5 +138,26 @@ public class MemoryKeeperPlugin extends Plugin {
             if (uri != null) resolver.delete(uri, null, null);
             call.reject("The photo was not saved in the gallery: " + error.getMessage());
         }
+    }
+
+    /** `latitude` and `longitude` say where the walk started; without them it starts now. */
+    @PluginMethod
+    public void guardWalk(PluginCall call) {
+        Double latitude = call.getDouble("latitude");
+        Double longitude = call.getDouble("longitude");
+        Location home = null;
+        if (latitude != null && longitude != null) {
+            home = new Location("walk");
+            home.setLatitude(latitude);
+            home.setLongitude(longitude);
+        }
+        WalkGuard.start(getContext(), home);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void releaseWalk(PluginCall call) {
+        WalkGuard.release();
+        call.resolve();
     }
 }
