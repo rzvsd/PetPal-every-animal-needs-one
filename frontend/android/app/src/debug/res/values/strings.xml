@@ -2,4 +2,8 @@
 <resources>
     <string name="app_name">PetPal Dev</string>
     <string name="title_activity_main">PetPal Dev</string>
+    <!-- The notification shown while Memories records a walk. -->
+    <string name="capacitor_background_geolocation_notification_channel_name">Walks</string>
+    <string name="capacitor_background_geolocation_notification_icon">drawable/ic_walk</string>
+    <string name="capacitor_background_geolocation_notification_color">#9CC4FF</string>
 </resources>

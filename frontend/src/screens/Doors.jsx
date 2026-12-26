@@ -3,14 +3,17 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowRight } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useReducedPetMotion } from '../components/Motion';
-import { FOSTER_ENVIRONMENT, MATCH_ENVIRONMENT } from '../navigation/environments';
+import { FOSTER_ENVIRONMENT, MATCH_ENABLED, MATCH_ENVIRONMENT, MEMORIES_ENABLED, MEMORIES_ENVIRONMENT } from '../navigation/environments';
 import './launch.css';
 
 const film = name => `${process.env.PUBLIC_URL}/film/${name}`;
 const WORLDS = {
-  [MATCH_ENVIRONMENT]: { door: 'door-match', accent: '#ffb347', source: 'MATCH', bursts: ['burst-match-a', 'burst-match-b', 'burst-match-c', 'burst-match-d', 'burst-match-e'], words: ['intro.match', 'doors.matchWord2'] },
-  [FOSTER_ENVIRONMENT]: { door: 'door-foster', accent: '#f7c948', source: 'FOSTER', bursts: ['burst-foster-a', 'burst-foster-b', 'burst-foster-c', 'burst-foster-d', 'burst-foster-e'], words: ['intro.foster', 'doors.fosterWord2'] },
+  [MATCH_ENVIRONMENT]: { door: 'door-match', kicker: 'doors.matchKicker', title: 'environment.matchTitle', sub: 'environment.matchDescription', accent: '#ffb347', source: 'MATCH', bursts: ['burst-match-a', 'burst-match-b', 'burst-match-c', 'burst-match-d', 'burst-match-e'], words: ['intro.match', 'doors.matchWord2'] },
+  [FOSTER_ENVIRONMENT]: { door: 'door-foster', kicker: 'doors.fosterKicker', title: 'environment.fosterTitle', sub: 'environment.fosterDescription', accent: '#f7c948', source: 'FOSTER', bursts: ['burst-foster-a', 'burst-foster-b', 'burst-foster-c', 'burst-foster-d', 'burst-foster-e'], words: ['intro.foster', 'doors.fosterWord2'] },
+  // Borrows two walking clips until Memories has its own film.
+  [MEMORIES_ENVIRONMENT]: { door: 'burst-match-c', kicker: 'memories.kicker', title: 'memories.title', sub: 'memories.description', accent: '#9cc4ff', bursts: ['burst-match-c', 'burst-match-a'], words: ['memories.burst1', 'memories.burst2'] },
 };
+const OPEN_WORLDS = [MATCH_ENABLED && MATCH_ENVIRONMENT, FOSTER_ENVIRONMENT, MEMORIES_ENABLED && MEMORIES_ENVIRONMENT].filter(Boolean);
 
 // Picks two different clips, rotating with each visit so the burst changes.
 function pickTwo(list, seed) {
@@ -30,9 +33,9 @@ function Door({ world, unread, chosen, onChoose, t }) {
     <div className="pp-door-shade" />
     {unread > 0 && <span className="pp-door-count" aria-label={`${unread} ${t('messages.unreadMessages')}`}>{unread}</span>}
     <div className="pp-door-text">
-      <span className="pp-door-kicker">{t(world === MATCH_ENVIRONMENT ? 'doors.matchKicker' : 'doors.fosterKicker')}</span>
-      <span className="pp-door-title">{t(world === MATCH_ENVIRONMENT ? 'environment.matchTitle' : 'environment.fosterTitle')}</span>
-      <span className="pp-door-sub">{t(world === MATCH_ENVIRONMENT ? 'environment.matchDescription' : 'environment.fosterDescription')}</span>
+      <span className="pp-door-kicker">{t(spec.kicker)}</span>
+      <span className="pp-door-title">{t(spec.title)}</span>
+      <span className="pp-door-sub">{t(spec.sub)}</span>
     </div>
     <span className="pp-door-go" aria-hidden="true"><ArrowRight size={24} strokeWidth={2.5} /></span>
   </motion.button>;
@@ -74,9 +77,9 @@ export default function Doors({ onSelect }) {
   const [burst, setBurst] = useState(null);
   const choose = world => { setChosen(world); setTimeout(() => setBurst(world), 250); };
   return <>
-    <motion.main data-testid="environment-chooser" className="pp-doors" exit={{ opacity: 0, transition: { duration: 0.3 } }}>
+    <motion.main data-testid="environment-chooser" className={`pp-doors ${OPEN_WORLDS.length > 2 ? 'is-three' : ''}`} exit={{ opacity: 0, transition: { duration: 0.3 } }}>
       <p className="pp-door-hello">{user?.displayName ? `${t('environment.hello')}, ${user.displayName}` : 'PetPal'}</p>
-      {[MATCH_ENVIRONMENT, FOSTER_ENVIRONMENT].map(world => <Door key={world} world={world} t={t} chosen={chosen} onChoose={choose} unread={unread[WORLDS[world].source] || 0} />)}
+      {OPEN_WORLDS.map(world => <Door key={world} world={world} t={t} chosen={chosen} onChoose={choose} unread={unread[WORLDS[world].source] || 0} />)}
     </motion.main>
     <AnimatePresence>{burst && <Burst key="burst" world={burst} onDone={() => onSelect(burst)} />}</AnimatePresence>
   </>;

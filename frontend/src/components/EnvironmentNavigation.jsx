@@ -10,13 +10,17 @@ import {
   FOSTER_ENVIRONMENT,
   MATCH_ENABLED,
   MATCH_ENVIRONMENT,
+  MEMORIES_ENABLED,
+  MEMORIES_ENVIRONMENT,
   getEnvironmentHomeTab,
 } from '../navigation/environments';
 
 const SPACES = [
   [MATCH_ENVIRONMENT, 'heart', 'environment.matchTitle', 'environment.matchDescription', 'MATCH'],
   [FOSTER_ENVIRONMENT, 'house', 'environment.fosterTitle', 'environment.fosterDescription', 'FOSTER'],
-].filter(([key]) => MATCH_ENABLED || key !== MATCH_ENVIRONMENT);
+  // Memories is private and has no inbox.
+  [MEMORIES_ENVIRONMENT, 'paw', 'memories.title', 'memories.description', null],
+].filter(([key]) => (MATCH_ENABLED || key !== MATCH_ENVIRONMENT) && (MEMORIES_ENABLED || key !== MEMORIES_ENVIRONMENT));
 
 function useUnread() {
   const { messaging, dataSource, conversations } = useApp();
@@ -53,11 +57,11 @@ export function EnvironmentHeader({ environment, onSwitch }) {
   const [open, setOpen] = useState(false);
   const unread = useUnread();
   const current = SPACES.find(([key]) => key === environment);
-  const other = SPACES.find(([key]) => key !== environment);
-  const otherUnread = other ? unread[other[4]] || 0 : 0;
+  const others = SPACES.filter(([key]) => key !== environment);
+  const otherUnread = others.reduce((total, [, , , , source]) => total + (unread[source] || 0), 0);
 
   // With one space there is nothing to switch to, so the name is just a label.
-  if (!other) return <header className="pp-bar">
+  if (!others.length) return <header className="pp-bar">
     <span className="pp-bar-space"><Art name={current[1]} size={30} play={false} /><span>{t(current[2])}</span></span>
   </header>;
 
@@ -75,7 +79,7 @@ export function EnvironmentHeader({ environment, onSwitch }) {
         <div className="ui-list pp-sheet-list">{SPACES.map(([key, art, title, description, source]) => <Row key={key}
           data-testid={`choose-${key}-environment`} leading={<Art name={art} size={52} play={false} />}
           title={t(title)} subtitle={t(description)}
-          trailing={key === environment ? <Check size={20} className="pp-check" aria-label={t('common.selected')} /> : <Count value={unread[source]} />}
+          trailing={key === environment ? <Check size={20} className="pp-check" aria-label={t('common.selected')} /> : <Count value={unread[source] || 0} />}
           onClick={() => { setOpen(false); if (key !== environment) onSwitch(key); }} />)}</div>
       </div>
     </DialogLayer>

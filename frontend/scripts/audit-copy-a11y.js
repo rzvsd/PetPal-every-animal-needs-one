@@ -46,7 +46,9 @@ function loadTranslations() {
   const foster = Function(fosterSource.replace('export const fosterCoordination =', 'const fosterCoordination =') + '\nreturn fosterCoordination;')();
   const experienceSource = read(path.join(root, 'src', 'i18n', 'fosterExperience.js'));
   const experience = Function(experienceSource.replace('export const fosterExperience =', 'const fosterExperience =') + '\nreturn fosterExperience;')();
-  Function('module', 'matchReadiness', 'fosterCoordination', 'fosterExperience', normalized)(moduleShim, readiness, foster, experience);
+  const memoriesSource = read(path.join(root, 'src', 'i18n', 'memories.js'));
+  const memories = Function(memoriesSource.replace('export const memories =', 'const memories =') + '\nreturn memories;')();
+  Function('module', 'matchReadiness', 'fosterCoordination', 'fosterExperience', 'memories', normalized)(moduleShim, readiness, foster, experience, memories);
   return moduleShim.exports;
 }
 

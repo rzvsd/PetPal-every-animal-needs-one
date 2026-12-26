@@ -1,6 +1,7 @@
 import { matchReadiness } from './matchReadiness';
 import { fosterCoordination } from './fosterCoordination';
 import { fosterExperience } from './fosterExperience';
+import { memories } from './memories';
 
 export const translations = {
   en: {
@@ -15,6 +16,7 @@ export const translations = {
     },
     care: fosterCoordination.en,
     fx: fosterExperience.en,
+    memories: memories.en,
     notify: {
       matchTitle: 'Want to know when they write?',
       offerTitle: 'Want to know when they answer?',
@@ -373,6 +375,7 @@ export const translations = {
     },
     care: fosterCoordination.ro,
     fx: fosterExperience.ro,
+    memories: memories.ro,
     notify: {
       matchTitle: 'Vrei să afli când îți scrie?',
       offerTitle: 'Vrei să afli când îți răspunde?',

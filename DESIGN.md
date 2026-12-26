@@ -27,6 +27,11 @@ Rules that follow from this:
 - **Moments people record:** hearts from under the thumb on like, the
   full-screen sunset match, the world burst on entering.
 
+- **Memories (Amintiri) is a third world, in PetPal Dev only for now.** One round
+  button in one place on every screen; only its job changes (Walk, Photo). The
+  photo is the screen, on warm dark brown `#1c0d07` with a sky blue button
+  `#9cc4ff`. Its tokens are in `frontend/src/memories/memories.css`.
+
 ## Tokens (`frontend/src/index.css`)
 
 | Token | Match (sunset) | Foster (forest) | Use |

@@ -21,6 +21,11 @@
 .pp-door-go { position: absolute; right: 18px; bottom: 22px; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--door-accent, #ffb347); color: #0e1612; }
 .pp-door-count { position: absolute; top: 16px; right: 16px; display: grid; place-items: center; min-width: 30px; height: 30px; padding: 0 10px; border-radius: 15px; background: #fff; color: #0e1612; font-size: 14px; font-weight: 800; }
 .pp-door-hello { position: absolute; top: calc(18px + env(safe-area-inset-top)); left: 22px; z-index: 2; font-size: 14px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; opacity: .9; text-shadow: 0 2px 10px rgb(0 0 0 / 50%); }
+/* Three doors are lower, so their words are smaller. */
+.pp-doors.is-three .pp-door-text { bottom: 16px; gap: 3px; }
+.pp-doors.is-three .pp-door-title { font-size: 36px; }
+.pp-doors.is-three .pp-door-sub { font-size: 15px; }
+.pp-doors.is-three .pp-door-go { bottom: 16px; width: 48px; height: 48px; }
 
 /* The burst: two seconds of that world's happiest moments, edge to edge. */
 .pp-burst { position: absolute; inset: 0; z-index: 160; background: var(--pp-night); overflow: hidden; }
