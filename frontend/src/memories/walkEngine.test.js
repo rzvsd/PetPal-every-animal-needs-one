@@ -4,7 +4,7 @@ import * as store from './memoryStore';
 
 vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: vi.fn() } }));
 vi.mock('@capgo/background-geolocation', () => ({
-  BackgroundGeolocation: { start: vi.fn(), stop: vi.fn(), getLocationLog: vi.fn(), clearLocationLog: vi.fn(), openSettings: vi.fn() },
+  BackgroundGeolocation: { start: vi.fn(), stop: vi.fn(), getLocationLog: vi.fn(), clearLocationLog: vi.fn(), openSettings: vi.fn(), checkPermissions: vi.fn() },
 }));
 vi.mock('./memoryStore', () => ({
   readActive: vi.fn(), writeActive: vi.fn(), clearActive: vi.fn(), saveWalk: vi.fn(), getMemory: vi.fn(), putMemory: vi.fn(),
@@ -31,6 +31,7 @@ beforeEach(async () => {
   BackgroundGeolocation.clearLocationLog.mockImplementation(async () => { log = []; });
   BackgroundGeolocation.getLocationLog.mockImplementation(async ({ afterId, limit }) => (
     { entries: log.map((entry, i) => ({ ...entry, id: i + 1 })).filter(entry => entry.id > afterId).slice(0, limit) }));
+  BackgroundGeolocation.checkPermissions.mockResolvedValue({ location: 'denied' });
   store.readActive.mockResolvedValue(undefined);
   store.writeActive.mockResolvedValue();
   store.clearActive.mockResolvedValue();
@@ -128,4 +129,28 @@ test('photos belong to the walk, also one taken as it ended', async () => {
   store.getMemory.mockResolvedValue(saved());
   await engine.addPhoto('second');
   expect(store.putMemory.mock.calls[0][0].photos).toEqual(['first', 'second']);
+});
+
+test('signing out while a walk is being restored leaves it alone', async () => {
+  store.readActive.mockResolvedValue(active);
+  let signedIn = true;
+  BackgroundGeolocation.getLocationLog.mockImplementation(async () => { signedIn = false; return { entries: [] }; });
+  expect(await engine.restoreWalk({ owner: 'ana', wordsFor: () => words, isCurrent: () => signedIn })).toBe(false);
+  expect(engine.getWalkState().walk).toBeNull();
+  expect(BackgroundGeolocation.start).not.toHaveBeenCalled();
+});
+
+test('turning location on in the settings starts recording the same walk', async () => {
+  await start();
+  deliver(undefined, { code: 'NOT_AUTHORIZED' });
+  document.dispatchEvent(new Event('visibilitychange'));
+  await settle();
+  expect(BackgroundGeolocation.start).toHaveBeenCalledTimes(1);
+  BackgroundGeolocation.checkPermissions.mockResolvedValue({ location: 'granted' });
+  document.dispatchEvent(new Event('visibilitychange'));
+  await settle();
+  expect(engine.getWalkState().walk.location).toBe('on');
+  expect(BackgroundGeolocation.start).toHaveBeenCalledTimes(2);
+  deliver(loop[0]);
+  expect(engine.getWalkState().walk.found).toBe(true);
 });

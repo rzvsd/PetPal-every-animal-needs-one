@@ -22,6 +22,7 @@ let walk = null;
 let track = null;
 let pendingFixes = null;
 let timer = null;
+let notification = null;
 let finishing = null;
 let notice = null;
 let state = { walk: null, notice: null };
@@ -89,7 +90,22 @@ async function catchUp() {
   settle();
 }
 
-const onVisible = () => { if (document.visibilityState === 'visible') catchUp(); };
+// The person may be coming back from the settings, where they turned it on.
+async function retryLocation() {
+  const { id } = walk;
+  const { location } = await BackgroundGeolocation.checkPermissions().catch(() => ({}));
+  if (location !== 'granted' || walk?.id !== id || walk.location !== 'off' || track.ended || finishing) return;
+  walk = { ...walk, location: 'on' };
+  writeActive(walk).catch(() => {});
+  startLocation(notification);
+  emit();
+}
+
+const onVisible = () => {
+  if (document.visibilityState !== 'visible') return;
+  catchUp();
+  if (walk?.location === 'off') retryLocation();
+};
 
 function watch() {
   clearInterval(timer);
@@ -110,6 +126,7 @@ function locationOff(current) {
 
 function startLocation(words, retry = true) {
   const current = walk;
+  notification = words;
   BackgroundGeolocation.start({
     backgroundTitle: words.title, backgroundMessage: words.message,
     requestPermissions: true, stale: false, distanceFilter: 0, minIntervalMs: 2000,
@@ -146,17 +163,21 @@ export async function startWalk({ owner, animal, words }) {
 }
 
 // After a restart. Resolves to true when there is something to show: a walk
-// still going, or one that ended while the app was closed.
-export async function restoreWalk({ owner, wordsFor }) {
-  if (walk || finishing) return Boolean(walk);
+// still going, or one that ended while the app was closed. `isCurrent` turns
+// false when the account changes meanwhile; nothing may be restored after that.
+export async function restoreWalk({ owner, wordsFor, isCurrent = () => true }) {
+  await finishing;
+  if (walk) return walk.owner === owner;
   const saved = await readActive().catch(() => null);
-  if (!saved || saved.owner !== owner || walk) return false;
-  walk = saved;
-  track = createTrack(saved.startedAt);
+  if (!saved || saved.owner !== owner) return false;
+  const rebuilt = createTrack(saved.startedAt);
   if (saved.location === 'on' && usesLog()) {
-    try { (await readLog(saved.startedAt)).reduce(addFix, track); }
+    try { (await readLog(saved.startedAt)).reduce(addFix, rebuilt); }
     catch (error) { console.warn('Walk log not read', error?.message); }
   }
+  if (!isCurrent() || walk || finishing) return false;
+  walk = saved;
+  track = rebuilt;
   tick(track, Date.now());
   if (saved.location === 'on' && !track.ended) {
     const lastSeen = track.lastFixAt ?? saved.startedAt;
@@ -167,7 +188,8 @@ export async function restoreWalk({ owner, wordsFor }) {
   }
   if (track.ended) { await finish(); return true; }
   watch();
-  if (saved.location === 'on') startLocation(wordsFor(saved.animalName));
+  notification = wordsFor(saved.animalName);
+  if (saved.location === 'on') startLocation(notification);
   emit();
   return true;
 }

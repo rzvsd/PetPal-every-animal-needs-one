@@ -12,7 +12,7 @@ export function useWalkKeeper({ owner, t, onFound }) {
   useEffect(() => {
     if (!MEMORIES_ENABLED || !owner) return undefined;
     let current = true;
-    restoreWalk({ owner, wordsFor: name => walkWords(words.current, name) })
+    restoreWalk({ owner, wordsFor: name => walkWords(words.current, name), isCurrent: () => current })
       .then(something => { if (something && current) found.current(); });
     return () => { current = false; if (getWalkState().walk) endWalk(); };
   }, [owner]);
