@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Memories (walk recording) is only in PetPal Dev for now. The location plugin
+     adds these to every build, so the store app takes them out again: it must
+     not ask for, or declare, location access it does not use. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" tools:node="remove" />
+    <uses-feature android:name="android.hardware.location.gps" tools:node="remove" />
+
+    <application>
+        <service android:name="com.capgo.capacitor_background_geolocation.BackgroundGeolocationService" tools:node="remove" />
+        <receiver android:name="com.capgo.capacitor_background_geolocation.GeofenceBroadcastReceiver" tools:node="remove" />
+        <receiver android:name="com.capgo.capacitor_background_geolocation.GeofenceBootReceiver" tools:node="remove" />
+    </application>
+</manifest>

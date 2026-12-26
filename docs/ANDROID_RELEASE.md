@@ -11,9 +11,14 @@ Debug:
 - allows local cleartext traffic for `127.0.0.1`, `localhost`, and `10.0.2.2`
 - intended for laptop/local Supabase testing only
 
+- has Memories (walk recording), which uses location in the background while a walk is on
+
 Release:
 
 - package id: `com.petpal.app`
+- leaves out Memories and its location permissions (`android/app/src/release/AndroidManifest.xml`);
+  bringing Memories to the store app needs that file, `isMemoriesEnabled` and
+  `useLegacyBridge` in `capacitor.config.ts` changed, plus Google Play's foreground service declaration
 - app name: `PetPal`
 - cleartext traffic disabled
 - no local Supabase demo credentials are included

@@ -27,6 +27,19 @@ Rules that follow from this:
 - **Moments people record:** hearts from under the thumb on like, the
   full-screen sunset match, the world burst on entering.
 
+- **Memories (Amintiri) is a third world, in PetPal Dev only for now.** Two ways
+  to add are always on screen: photos and videos from the gallery, and a walk.
+  The big round button is what the animal does most (Walk for a dog, Add photos
+  for any other animal); during a walk it takes a photo. Nothing asks for a day,
+  a title or an album: photos go to the walk or the day they were taken on, and
+  the one question ("When was this?") is only for photos that lost their date.
+  Every change can be undone from its message, and a month of walks without
+  photos is one tile. Nothing is stored by PetPal: a small copy (days, words,
+  routes, little pictures) goes into the phone's own Google backup, and a picture
+  that came back small offers to be picked again. The photo is the screen, on warm
+  dark brown `#1c0d07` with a sky blue button `#9cc4ff`. Its tokens are in
+  `frontend/src/memories/memories.css`.
+
 ## Tokens (`frontend/src/index.css`)
 
 | Token | Match (sunset) | Foster (forest) | Use |

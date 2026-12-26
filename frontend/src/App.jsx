@@ -17,7 +17,10 @@ import Launch from './screens/Launch';
 import NewPassword from './screens/NewPassword';
 import Suspended from './screens/Suspended';
 import NotificationAsk from './components/NotificationAsk';
-import { FOSTER_ENVIRONMENT, MATCH_ENABLED, getEnvironmentHomeTab } from './navigation/environments';
+import { FOSTER_ENVIRONMENT, MATCH_ENABLED, MEMORIES_ENABLED, MEMORIES_ENVIRONMENT, getEnvironmentHomeTab } from './navigation/environments';
+import Memories from './memories/Memories';
+import { useSafeCopy } from './memories/useSafeCopy';
+import { useWalkKeeper } from './memories/useWalkKeeper';
 import './App.css';
 import { introSeen } from './screens/introSeen';
 import { dismissTopLayer } from './navigation/backNavigation';
@@ -26,7 +29,7 @@ import { setErrorScreen } from './services/errorReporting';
 
 function AppContent() {
   const { activeTab, setActiveTab, authLoading, authRequired, t, handlePaymentReturn, handleRecoveryLink, passwordRecovery, dataSource,
-    backendStatus, refreshSupabaseData, requestedConversation, user, signOut } = useApp();
+    backendStatus, refreshSupabaseData, requestedConversation, user, signOut, authSession } = useApp();
   const [environment, setEnvironment] = useState(null);
   // The film plays on the first start only; later starts open straight into the app.
   const [introDone, setIntroDone] = useState(introSeen);
@@ -50,9 +53,14 @@ function AppContent() {
     setActiveTab(getEnvironmentHomeTab(nextEnvironment));
   }, [setActiveTab]);
 
-  // With Match hidden there is no space to choose, so go straight to Foster.
+  const memoriesOwner = authRequired ? null : authSession?.user?.id || 'demo';
+  // A walk still going, or one that ended while the app was closed, comes first.
+  useWalkKeeper({ owner: memoriesOwner, t, onFound: () => enterEnvironment(MEMORIES_ENVIRONMENT) });
+  useSafeCopy(memoriesOwner);
+
+  // With one space there is nothing to choose, so go straight to Foster.
   useEffect(() => {
-    if (MATCH_ENABLED || authLoading || authRequired) return;
+    if (MATCH_ENABLED || MEMORIES_ENABLED || authLoading || authRequired) return;
     if (!environment || activeTab === 'matches') enterEnvironment(FOSTER_ENVIRONMENT);
   }, [environment, activeTab, authLoading, authRequired, enterEnvironment]);
 
@@ -182,7 +190,9 @@ function AppContent() {
                 <Button variant="quiet" disabled={backendStatus.loading} onClick={signOut}>{t('profile.signOut')}</Button>
               </>} /></div>
           ) : !environment ? (
-            MATCH_ENABLED ? <Doors onSelect={enterEnvironment} /> : null
+            MATCH_ENABLED || MEMORIES_ENABLED ? <Doors onSelect={enterEnvironment} /> : null
+          ) : environment === MEMORIES_ENVIRONMENT ? (
+            <Memories owner={memoriesOwner} onLeave={() => setEnvironment(null)} />
           ) : (
             <>
               <EnvironmentHeader environment={environment} onSwitch={enterEnvironment} />
