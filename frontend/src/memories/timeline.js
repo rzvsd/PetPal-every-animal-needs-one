@@ -16,12 +16,13 @@ export function pagesOf(memories) {
 }
 export const pageWith = (pages, id) => pages.findIndex(page => page.id === id || page.walks?.some(walk => walk.id === id));
 
+// Months, newest first; walks without a photo are kept apart in each.
 export function monthsOf(memories) {
   const months = [];
   memories.forEach(memory => {
     const key = memory.startedAt ? dayOf(memory.startedAt).slice(0, 7) : 'none';
-    if (months[months.length - 1]?.key !== key) months.push({ key, startedAt: memory.startedAt, memories: [] });
-    months[months.length - 1].memories.push(memory);
+    if (months[months.length - 1]?.key !== key) months.push({ key, startedAt: memory.startedAt, memories: [], walks: [] });
+    months[months.length - 1][memory.photos.length ? 'memories' : 'walks'].push(memory);
   });
   return months;
 }

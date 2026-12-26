@@ -33,7 +33,8 @@ Rules that follow from this:
   for any other animal); during a walk it takes a photo. Nothing asks for a day,
   a title or an album: photos go to the walk or the day they were taken on, and
   the one question ("When was this?") is only for photos that lost their date.
-  Every change can be undone from its message. The photo is the screen, on warm
+  Every change can be undone from its message, and a month of walks without
+  photos is one tile. The photo is the screen, on warm
   dark brown `#1c0d07` with a sky blue button `#9cc4ff`. Its tokens are in
   `frontend/src/memories/memories.css`.
 

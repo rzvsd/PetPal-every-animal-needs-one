@@ -48,8 +48,10 @@ async function stillOf(file) {
 // where they were taken; videos stay whole.
 export async function prepareMedia(file) {
   const video = file.type.startsWith('video/');
-  const { at, arrived } = await dateOf(file);
-  const picture = video ? await stillOf(file) : file;
-  const [blob, thumb] = await Promise.all([video ? file : prepareImageForUpload(file, PHOTO_PX), prepareImageForUpload(picture, THUMB_PX)]);
-  return { id: crypto.randomUUID(), key: `${file.size}:${at ?? file.name}`, at, arrived, video, blob, thumb, ...(video && { still: picture }) };
+  const date = await dateOf(file);
+  const picture = video && await stillOf(file);
+  // One after the other, and the small one from the result: a full photo takes a lot of memory.
+  const blob = video ? file : await prepareImageForUpload(file, PHOTO_PX);
+  const thumb = await prepareImageForUpload(picture || blob, THUMB_PX);
+  return { id: crypto.randomUUID(), key: `${file.size}:${date.at ?? file.name}`, ...date, video, blob, thumb, ...(video && { still: picture }) };
 }

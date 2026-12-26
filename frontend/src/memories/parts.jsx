@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { fmt } from '../ui/kit';
+import { fileOf } from './memoryStore';
 import { drawRoute } from './walkTracker';
 
 export const Paw = ({ size }) => <svg width={size * 1.1} height={size * 1.1} viewBox="0 0 40 40" fill="currentColor" aria-hidden="true">
@@ -13,11 +14,22 @@ export const Paw = ({ size }) => <svg width={size * 1.1} height={size * 1.1} vie
 export function useAddress(blob) {
   const [src, setSrc] = useState(null);
   useEffect(() => {
+    if (!blob) return undefined;
     const url = URL.createObjectURL(blob);
     setSrc(url);
     return () => URL.revokeObjectURL(url);
   }, [blob]);
   return src;
+}
+// The full photo or video, read from the phone when it is needed.
+export function useFile(photo) {
+  const [file, setFile] = useState(null);
+  useEffect(() => {
+    let current = true;
+    fileOf(photo).then(found => { if (current && found) setFile(found); }, error => console.warn('Photo not read', error?.message));
+    return () => { current = false; };
+  }, [photo]);
+  return file;
 }
 export function Photo({ blob, alt = '', ...props }) {
   const src = useAddress(blob);
@@ -56,7 +68,8 @@ export function useFormat() {
     return {
       weekday, day, count, kilometres, list,
       month: date({ month: 'long', year: 'numeric' }),
-      yearsAgo: n => new Intl.RelativeTimeFormat(locale).format(-n, 'year'),
+      shortDay: date({ day: 'numeric', month: 'short' }),
+      yearsAgo: n => (n === 1 ? t('memories.yearAgo') : new Intl.RelativeTimeFormat(locale).format(-n, 'year')),
       walked: (ms, metres) => list(walked(ms, metres)),
       // A walk is named by its weekday, a day of photos by its date, unless it has words.
       date: memory => (!memory.startedAt ? '' : memory.kind === 'walk' || memory.note ? `${weekday(memory.startedAt)}, ${day(memory.startedAt)}` : weekday(memory.startedAt)),
@@ -66,4 +79,9 @@ export function useFormat() {
       pictures: photos => pictures(photos).join(', '),
     };
   }, [t, lang]);
+}
+
+// The phone's own date or choice window, behind a row that reads like the others.
+export function FieldRow({ icon: Icon, label, value, children }) {
+  return <label className="mm-row"><Icon size={21} aria-hidden="true" /><span>{label}</span>{value && <b>{value}</b>}{children}</label>;
 }

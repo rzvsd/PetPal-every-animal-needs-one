@@ -72,6 +72,7 @@ function dateInName(name) {
   return parts && new Date(+parts[1], parts[2] - 1, +parts[3], 12).getTime();
 }
 
+// `exact` means the file itself knows the time it was taken, not only a day.
 // `arrived` means the day is when the file reached this phone (a photo from
 // WhatsApp has lost its own date), not when it was taken.
 export async function dateOf(file) {
@@ -79,9 +80,9 @@ export async function dateOf(file) {
   // A cut or damaged date is the same as no date.
   try { taken = possible(await (file.type.startsWith('video/') ? videoTakenAt(file) : photoTakenAt(file))); }
   catch { taken = null; }
-  if (taken) return { at: taken, arrived: false };
+  if (taken) return { at: taken, exact: true, arrived: false };
   const named = possible(dateInName(file.name));
-  if (named) return { at: named, arrived: /-WA\d|whatsapp/i.test(file.name) };
-  if (possible(file.lastModified) && Date.now() - file.lastModified > JUST_NOW_MS) return { at: file.lastModified, arrived: true };
-  return { at: null, arrived: false };
+  if (named) return { at: named, exact: false, arrived: /-WA\d|whatsapp/i.test(file.name) };
+  if (possible(file.lastModified) && Date.now() - file.lastModified > JUST_NOW_MS) return { at: file.lastModified, exact: false, arrived: true };
+  return { at: null, exact: false, arrived: false };
 }

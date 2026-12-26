@@ -2,13 +2,14 @@ import React, { useState } from 'react';
 import { ChevronRight, ImagePlus, Volume2, VolumeX } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { fmt } from '../ui/kit';
-import { Photo, Route, useAddress, useFormat } from './parts';
+import { Photo, Route, useAddress, useFile, useFormat } from './parts';
 
 function Video({ item, playing, reduced }) {
   const { t } = useApp();
   const [sound, setSound] = useState(false);
-  const src = useAddress(item.blob);
-  const still = useAddress(item.still);
+  const file = useFile(item);
+  const src = useAddress(file?.blob);
+  const still = useAddress(file?.still);
   const Icon = sound ? Volume2 : VolumeX;
   if (!playing || !src) return still && <img src={still} alt={t('memories.videoAlt')} className="mm-picture" />;
   // Private clips have no captions; they start without sound.
@@ -16,13 +17,18 @@ function Video({ item, playing, reduced }) {
     <button type="button" className="mm-sound" aria-label={t(sound ? 'memories.soundOff' : 'memories.soundOn')} onClick={() => setSound(!sound)}><Icon size={22} aria-hidden="true" /></button></>;
 }
 
+function Picture({ item }) {
+  const { t } = useApp();
+  const file = useFile(item);
+  return file && <Photo blob={file.blob} alt={t('memories.photoAlt')} className="mm-picture" />;
+}
+
 // A photo wider than the screen is shown whole, on a soft copy of itself.
 function Slide({ item, playing, reduced }) {
-  const { t } = useApp();
   const [wide, setWide] = useState(false);
   return <div className={`mm-slide ${wide ? 'is-wide' : ''}`}>
     <Photo blob={item.thumb} className="mm-behind" aria-hidden="true" onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) => setWide(naturalWidth > naturalHeight * 0.9)} />
-    {item.video ? <Video item={item} playing={playing} reduced={reduced} /> : <Photo blob={item.blob} alt={t('memories.photoAlt')} className="mm-picture" />}
+    {item.video ? <Video item={item} playing={playing} reduced={reduced} /> : <Picture item={item} />}
   </div>;
 }
 
@@ -58,14 +64,13 @@ export function MemoryPage({ memory, isNew, near, current, reduced, onOpen, onAd
         <span className="mm-more">{t('memories.more')}<ChevronRight size={18} aria-hidden="true" /></span>
         {pictures && memory.path && <Route path={memory.path} className="is-mini" stroke={9} />}
       </button>
-      {onAdd && <button type="button" className="mm-pill" onClick={() => onAdd(memory)}><ImagePlus size={19} aria-hidden="true" />{t('memories.addToWalk')}</button>}
+      {onAdd && <button type="button" className="mm-pill" onClick={() => onAdd(memory.id)}><ImagePlus size={19} aria-hidden="true" />{t('memories.addToWalk')}</button>}
     </div>
   </article>;
 }
 
 const SHOWN = 9;
-export function WalksPage({ walks, onOpen, onAll }) {
-  const { t } = useApp();
+export function WalksPage({ walks, onOpen }) {
   const format = useFormat();
   const [newest, oldest] = [walks[0], walks[walks.length - 1]];
   return <article className="mm-memory" data-testid="walks">
@@ -75,7 +80,6 @@ export function WalksPage({ walks, onOpen, onAll }) {
       <span className="mm-date">{[...new Set([format.day(oldest.startedAt), format.day(newest.startedAt)])].join(' – ')}</span>
       <span className="mm-title">{format.count('walks', walks.length)}</span>
       <span className="mm-facts">{format.kilometres(walks.reduce((sum, walk) => sum + (walk.distance || 0), 0))}</span>
-      {walks.length > SHOWN && <button type="button" className="mm-more" onClick={() => onAll(walks[0])}>{t('memories.showAll')}<ChevronRight size={18} aria-hidden="true" /></button>}
     </div>
   </article>;
 }

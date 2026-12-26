@@ -54,30 +54,49 @@ function filer({ memories, owner, animal }) {
   };
 }
 
-// Photos picked from the gallery. `into` is the memory they were added from;
-// without it, each one finds its own place. Picking the same photo again adds nothing.
+// Photos picked from the gallery. `into` is the id of the memory they were added
+// from, which keeps its day; without it, each photo finds its own place.
+// Picking the same photo again adds nothing.
 export function filePhotos({ photos, into = null, ...place }) {
   const files = filer(place);
   const here = new Set(files.mine().flatMap(memory => memory.photos.map(photo => photo.key)));
   const added = photos.filter(photo => !here.has(photo.key) && here.add(photo.key));
   added.forEach(photo => {
-    const target = into ? files.get(into)
-      : (photo.at !== null && files.walkAt(photo.at)) || files.momentsOn(photo.at === null ? null : dayOf(photo.at));
+    if (into) {
+      const memory = files.get(into);
+      const at = memory.kind === 'walk' ? photo.at : memory.startedAt ? onDay(dayOf(memory.startedAt), photo.at) : null;
+      files.set(withPhotos(memory, [...memory.photos, { ...photo, at }]));
+      return;
+    }
+    const target = (photo.exact && files.walkAt(photo.at)) || files.momentsOn(photo.at === null ? null : dayOf(photo.at));
     files.set(withPhotos(target, [...target.photos, photo]));
   });
   return { ...files.done(), added };
 }
 
-// The person says which day these photos of a memory are from.
-export function movePhotos({ memory, ids, day, ...place }) {
+// The person says these photos of a memory are from another day, or of another
+// animal (`animal` is the one they belong to from now on).
+export function movePhotos({ memory, ids, day = null, ...place }) {
   const files = filer(place);
   const moving = memory.photos.filter(photo => ids.includes(photo.id));
   files.set(withPhotos(memory, memory.photos.filter(photo => !ids.includes(photo.id))));
-  const target = files.momentsOn(day);
-  const note = target.note || (moving.length === memory.photos.length && memory.note);
-  files.set({ ...withPhotos(target, [...target.photos, ...moving.map(photo => ({ ...photo, at: onDay(day, photo.at), arrived: false }))]), ...(note && { note }) });
+  moving.map(photo => (day ? { ...photo, at: onDay(day, photo.at), arrived: false } : photo)).forEach(photo => {
+    const target = files.momentsOn(photo.at === null ? null : dayOf(photo.at));
+    const note = target.note || (moving.length === memory.photos.length && memory.kind === 'moment' && memory.note);
+    files.set({ ...withPhotos(target, [...target.photos, photo]), ...(note && { note }) });
+  });
   return files.done();
 }
 
-export const removePhoto = (memory, id) => ({ put: [withPhotos(memory, memory.photos.filter(photo => photo.id !== id))], remove: [], undo: { put: [memory], remove: [] } });
+export const replaceMemory = (memory, next) => ({ put: [next], remove: [], undo: { put: [memory], remove: [] } });
+export const removePhoto = (memory, id) => replaceMemory(memory, withPhotos(memory, memory.photos.filter(photo => photo.id !== id)));
 export const removeMemory = memory => ({ put: [], remove: [memory.id], undo: { put: [memory], remove: [] } });
+
+// Two changes, one after the other, that are taken back together.
+export function undoBoth(first, second) {
+  const touched = new Set([...first.put.map(memory => memory.id), ...first.remove]);
+  return {
+    put: [...first.undo.put, ...second.undo.put.filter(memory => !touched.has(memory.id))],
+    remove: [...first.undo.remove, ...second.undo.remove],
+  };
+}

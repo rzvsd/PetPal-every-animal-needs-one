@@ -6,9 +6,9 @@ import { useReducedPetMotion } from '../components/Motion';
 import { useBackHandler } from '../navigation/backNavigation';
 import { Avatar, fmt } from '../ui/kit';
 import AllMemories from './AllMemories';
-import { filePhotos, movePhotos, removeMemory, removePhoto } from './filing';
+import { filePhotos, movePhotos, removeMemory, removePhoto, replaceMemory, undoBoth } from './filing';
 import { prepareMedia } from './media';
-import { applyChanges, listMemories } from './memoryStore';
+import { applyChanges, listMemories, tidy } from './memoryStore';
 import { MemoryPage, WalksPage } from './MemoryPage';
 import { MemorySheet, WhichDay } from './MemorySheet';
 import { Paw, Photo, Route, useFormat } from './parts';
@@ -90,6 +90,7 @@ export default function Memories({ owner, onLeave }) {
 
   const say = useCallback((text, undo) => setToast({ text, undo }), []);
   const load = useCallback(() => listMemories(owner).then(setMemories, () => { setMemories([]); say(t('memories.loadFailed')); }), [owner, t, say]);
+  useEffect(() => { tidy().catch(error => console.warn('Memories not tidied', error?.message)); }, []);
   // A walk that has just ended is a new memory.
   useEffect(() => { load(); }, [load, notice?.key]);
 
@@ -107,8 +108,9 @@ export default function Memories({ owner, onLeave }) {
   }, [toast]);
 
   // From the home screen Back returns to the doors. During a walk it only puts
-  // the app away, as the phone's own Back does, and the walk goes on.
-  useBackHandler(!walking, onLeave, 1);
+  // the app away, as the phone's own Back does, and the walk goes on. While
+  // pictures are being added it waits for them.
+  useBackHandler(!walking, () => { if (!adding) onLeave(); }, 1);
 
   const shown = useMemo(() => (memories || []).filter(memory => !animal || !memory.animalId || memory.animalId === animal.id), [memories, animal]);
   const pages = useMemo(() => pagesOf(shown), [shown]);
@@ -123,27 +125,28 @@ export default function Memories({ owner, onLeave }) {
     setGoTo(null);
   }, [goTo, pages]);
 
-  const guarded = act => () => {
+  const guarded = act => value => {
     if (Date.now() < lockedUntil.current) return;
     lockedUntil.current = Date.now() + TAP_GUARD_MS;
     dismissNotice();
     setToast(null);
-    act();
+    act(value);
   };
   const takePicture = guarded(() => camera.current.click());
   const walkOut = guarded(() => startWalk({ owner, animal, words: walkWords(t, animal?.name) }));
-  const pickPhotos = into => guarded(() => { addInto.current = into; gallery.current.click(); })();
+  const pickPhotos = guarded(into => { addInto.current = into; gallery.current.click(); });
 
-  // Writes a change, and offers to take it back.
-  const change = async (changes, text, after = () => {}) => {
+  // Says what was changed, and offers to take it back.
+  const sayChanged = (text, undo) => say(text, async () => {
+    try { await applyChanges(undo); say(t('memories.undone')); }
+    catch { say(t('errors.generic')); }
+    load();
+  });
+  const change = async (changes, text, { undo = changes.undo, show } = {}) => {
     try {
       await applyChanges(changes);
-      say(text, async () => {
-        try { await applyChanges(changes.undo); say(t('memories.undone')); }
-        catch { say(t('errors.generic')); }
-        load();
-      });
-      after();
+      sayChanged(text, undo);
+      if (show) setGoTo(show);
     } catch (error) {
       console.warn('Memory not changed', error?.message);
       say(t('memories.notSaved'));
@@ -158,32 +161,38 @@ export default function Memories({ owner, onLeave }) {
     const into = addInto.current;
     const photos = [];
     const failed = { TOO_LONG: 0, OTHER: 0 };
-    for (const file of files) {
-      setAdding({ done: photos.length + failed.TOO_LONG + failed.OTHER + 1, total: files.length });
-      // One at a time: a phone cannot hold twenty full photos open at once.
-      try { photos.push(await prepareMedia(file)); }
-      catch (error) {
-        console.warn('Not added', error?.message);
-        failed[error?.code === 'TOO_LONG' ? 'TOO_LONG' : 'OTHER'] += 1;
+    try {
+      for (let i = 0; i < files.length; i += 1) {
+        setAdding({ done: i + 1, total: files.length });
+        // One at a time: a phone cannot hold twenty full photos open at once.
+        try { photos.push(await prepareMedia(files[i])); }
+        catch (error) {
+          console.warn('Not added', error?.message);
+          failed[error?.code === 'TOO_LONG' ? 'TOO_LONG' : 'OTHER'] += 1;
+        }
       }
+      // Read again: a walk may have ended while the pictures were being prepared.
+      const filed = filePhotos({ photos, into, memories: await listMemories(owner), owner, animal });
+      const text = [
+        filed.added.length > 0 && fmt(t(animal ? 'memories.addedFor' : 'memories.added'), { name: animal?.name, what: format.pictures(filed.added) }),
+        photos.length > filed.added.length && fmt(t('memories.alreadyHere'), { n: photos.length - filed.added.length }),
+        failed.TOO_LONG > 0 && fmt(t('memories.tooLong'), { n: failed.TOO_LONG }),
+        failed.OTHER > 0 && fmt(t('memories.unreadable'), { n: failed.OTHER }),
+      ].filter(Boolean).join(' ');
+      if (!filed.added.length) { say(text); return; }
+      await applyChanges(filed);
+      await load();
+      setGoTo(filed.put.reduce((a, b) => (b.startedAt > a.startedAt ? b : a)).id);
+      const lost = into ? [] : filed.added.filter(photo => photo.at === null);
+      // With a question to answer, the message waits for the answer.
+      if (lost.length) setUndated({ photos: lost, filed, text });
+      else sayChanged(text, filed.undo);
+    } catch (error) {
+      console.warn('Pictures not added', error?.message);
+      say(t('memories.notSaved'));
+    } finally {
+      setAdding(null);
     }
-    // Read again: a walk may have ended while the pictures were being prepared.
-    const filed = filePhotos({ photos, into, memories: await listMemories(owner), owner, animal });
-    const lines = [
-      filed.added.length > 0 && fmt(t(animal ? 'memories.addedFor' : 'memories.added'), { name: animal?.name, what: format.pictures(filed.added) }),
-      photos.length > filed.added.length && fmt(t('memories.alreadyHere'), { n: photos.length - filed.added.length }),
-      failed.TOO_LONG > 0 && fmt(t('memories.tooLong'), { n: failed.TOO_LONG }),
-      failed.OTHER > 0 && fmt(t('memories.unreadable'), { n: failed.OTHER }),
-    ].filter(Boolean).join(' ');
-    if (filed.added.length) {
-      await change(filed, lines, () => {
-        const newest = filed.put.reduce((a, b) => (b.startedAt > a.startedAt ? b : a));
-        setGoTo(newest.id);
-        const lost = into ? [] : filed.added.filter(photo => photo.at === null);
-        if (lost.length) setUndated({ id: filed.put.find(memory => !memory.startedAt).id, photos: lost });
-      });
-    } else say(lines);
-    setAdding(null);
   };
 
   const takePhoto = async event => {
@@ -200,51 +209,63 @@ export default function Memories({ owner, onLeave }) {
   };
 
   const open = memory => { note.current = memory.note || ''; setOpened(memory); };
-  const closeSheet = () => {
-    const memory = opened;
-    setOpened(null);
-    if (memory && note.current !== (memory.note || '')) {
-      change({ put: [{ ...memory, note: note.current }], remove: [], undo: { put: [memory], remove: [] } }, t('memories.saved'));
-    }
-  };
-  const fromSheet = (changes, text, after) => { setOpened(null); dismissNotice(); change(changes, text, after); };
   // What is in the sheet now, with words that were typed but not saved yet.
   const inSheet = () => (note.current === (opened.note || '') ? opened : { ...opened, note: note.current });
+  const closeSheet = () => {
+    const now = inSheet();
+    setOpened(null);
+    if (now !== opened) change(replaceMemory(opened, now), t('memories.saved'));
+  };
+  const fromSheet = (changes, text, options) => { setOpened(null); dismissNotice(); change(changes, text, options); };
   const move = (memory, ids, day) => {
     const changes = movePhotos({ memory, ids, day, memories, owner, animal: memory.animalId && { id: memory.animalId, name: memory.animalName } });
-    return [changes, t('memories.moved'), () => setGoTo(changes.put[changes.put.length - 1].id)];
+    return { changes, text: fmt(t('memories.moved'), { to: format.day(new Date(`${day}T12:00`)) }), show: changes.put[changes.put.length - 1].id };
   };
-  const answerDay = day => {
-    const { id, photos } = undated;
-    setUndated(null);
-    change(...move(memories.find(memory => memory.id === id), photos.map(photo => photo.id), day));
+  const giveTo = (other, ids) => {
+    const memory = inSheet();
+    const changes = memory.kind === 'walk' && !ids ? replaceMemory(opened, { ...memory, animalId: other.id, animalName: other.name })
+      : movePhotos({ memory, ids: ids || memory.photos.map(photo => photo.id), memories, owner, animal: other });
+    fromSheet(changes, fmt(t('memories.moved'), { to: other.name }));
   };
 
-  const photosButton = { label: t(walksMost ? 'memories.photosShort' : 'memories.addPhotos'), icon: ImagePlus, press: () => pickPhotos(null), id: 'add-photos' };
+  // The photos without a day were saved together; an answer moves them, and the
+  // ones left out of it are asked about next.
+  const answerDay = async (day, ids) => {
+    const { photos, filed, text } = undated;
+    const rest = photos.filter(photo => !ids.includes(photo.id));
+    const moved = move(memories.find(memory => memory.photos.some(photo => photo.id === ids[0])), ids, day);
+    const undo = undoBoth(filed, moved.changes);
+    setUndated(rest.length ? { photos: rest, text, filed: { ...filed, put: [...filed.put, ...moved.changes.put], undo } } : null);
+    await change(moved.changes, [text, moved.text].join(' '), { undo, show: moved.show });
+  };
+  const leaveUndated = () => { setUndated(null); sayChanged(undated.text, undated.filed.undo); };
+
+  const photosButton = { label: t('memories.addPhotos'), icon: ImagePlus, press: () => pickPhotos(null), id: 'add-photos' };
   const walkButton = { label: t('memories.walk'), icon: Paw, press: walkOut, id: 'start-walk' };
   const [big, small] = walksMost ? [walkButton, photosButton] : [photosButton, walkButton];
   const main = walking ? { label: t('memories.photo'), icon: Camera, press: takePicture, id: 'take-photo' } : big;
-  const quiet = walking || showAll;
+  const quiet = walking || showAll || Boolean(adding);
 
   return <main className="mm" data-testid="memories">
     <div className="mm-home" inert={quiet}>
       <div className="mm-feed" ref={feed} role="region" aria-label={t('memories.feed')} tabIndex={0}
         onScroll={event => setPage(Math.round(event.currentTarget.scrollTop / event.currentTarget.clientHeight))}>
-        {pages.map((item, i) => (item.walks ? <WalksPage key={item.id} walks={item.walks} onOpen={open} onAll={() => setShowAll(true)} />
+        {pages.map((item, i) => (item.walks ? <WalksPage key={item.id} walks={item.walks} onOpen={open} />
           : <MemoryPage key={item.id} memory={item.memory} isNew={item.id === notice?.id} near={Math.abs(i - page) < 2} current={i === page && !quiet && !opened} reduced={reduced}
             onOpen={open} onAdd={i === 0 && item.memory.kind === 'walk' && !item.memory.photos.length ? pickPhotos : null} />))}
         {memories && !shown.length && <article className="mm-memory">
           <img key={animal?.id} src={animal?.photoUrls?.[0] || EMPTY_PICTURE} alt="" className="mm-picture"
             onError={event => { if (!event.currentTarget.src.endsWith(EMPTY_PICTURE)) event.currentTarget.src = EMPTY_PICTURE; }} />
           <div className="mm-caption"><span className="mm-title">{animal ? fmt(t('memories.hello'), { name: animal.name }) : t('memories.helloAnyone')}</span>
-            <span className="mm-facts">{t(walksMost ? 'memories.emptyWalks' : 'memories.empty')}</span></div>
+            <span className="mm-facts">{t(walksMost ? 'memories.emptyWalks' : 'memories.empty')}</span>
+            <span className="mm-only">{t('memories.onlyHere')}</span></div>
         </article>}
       </div>
       <div className="mm-top">
         <div className="mm-animals" role="group" aria-label={t('memories.animals')}>{myAnimals.map(item => <button type="button" key={item.id}
-          aria-pressed={item.id === animal?.id} aria-label={item.name} onClick={() => { setChosen(item.id); setPage(0); feed.current?.scrollTo({ top: 0 }); }}>
-          <Avatar src={item.photoUrls?.[0]} name={item.name} species={item.species} size={48} className="is-round" />
-          {item.id === animal?.id && <span>{item.name}</span>}</button>)}</div>
+          aria-pressed={item.id === animal?.id} onClick={() => { setChosen(item.id); setPage(0); feed.current?.scrollTo({ top: 0 }); }}>
+          <Avatar src={item.photoUrls?.[0]} species={item.species} size={48} className="is-round" />
+          <span>{item.name}</span></button>)}</div>
         <button type="button" className="mm-leave" onClick={onLeave} aria-label={t('memories.leave')}><X size={26} aria-hidden="true" /></button>
       </div>
       {/* It shares its place with the messages, which go first. */}
@@ -265,14 +286,14 @@ export default function Memories({ owner, onLeave }) {
     <div className={`mm-toast ${toast || adding ? 'is-on' : ''}`}><p role="status">{adding ? fmt(t('memories.adding'), adding) : toast?.text}</p>
       {!adding && toast?.undo && <button type="button" onClick={toast.undo}>{t('memories.undo')}</button>}</div>
     <DialogLayer open={Boolean(opened)} onClose={closeSheet} sheet draggable label={t('memories.more')}>
-      {opened && <MemorySheet memory={opened} onNote={text => { note.current = text; }}
+      {opened && <MemorySheet memory={opened} animals={myAnimals} onNote={text => { note.current = text; }}
         onAdd={() => { closeSheet(); pickPhotos(opened.id); }}
-        onDay={day => fromSheet(...move(inSheet(), opened.photos.map(photo => photo.id), day))}
+        onDay={day => { const { changes, text, show } = move(inSheet(), opened.photos.map(photo => photo.id), day); fromSheet(changes, text, { show }); }}
         onRemovePhoto={id => fromSheet(removePhoto(inSheet(), id), t('memories.removed'))}
-        onDelete={() => fromSheet(removeMemory(opened), t('memories.removed'))} />}
+        onAnimal={giveTo} onDelete={() => fromSheet(removeMemory(opened), t('memories.removed'))} />}
     </DialogLayer>
-    <DialogLayer open={Boolean(undated)} onClose={() => setUndated(null)} sheet draggable label={t('memories.whichDay')}>
-      {undated && <WhichDay photos={undated.photos} onDay={answerDay} onClose={() => setUndated(null)} />}
+    <DialogLayer open={Boolean(undated)} onClose={leaveUndated} sheet draggable label={t('memories.whichDay')}>
+      {undated && <WhichDay photos={undated.photos} onDay={answerDay} onClose={leaveUndated} />}
     </DialogLayer>
   </main>;
 }

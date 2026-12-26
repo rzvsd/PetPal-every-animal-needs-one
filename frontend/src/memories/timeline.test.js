@@ -12,8 +12,8 @@ it('lets walks without photos share a page, except the newest', () => {
 });
 
 it('groups by month, with photos without a date last', () => {
-  const months = monthsOf([memory('a', at(2026, 7, 20)), memory('b', at(2026, 7, 1)), memory('c', at(2025, 7, 1)), memory('d', 0)]);
-  expect(months.map(month => [month.key, month.memories.length])).toEqual([['2026-07', 2], ['2025-07', 1], ['none', 1]]);
+  const months = monthsOf([memory('a', at(2026, 7, 20)), walk('w', at(2026, 7, 9)), memory('b', at(2026, 7, 1)), memory('c', at(2025, 7, 1)), memory('d', 0)]);
+  expect(months.map(month => [month.key, month.memories.length, month.walks.length])).toEqual([['2026-07', 2, 1], ['2025-07', 1, 0], ['none', 1, 0]]);
 });
 
 it('finds the closest photo from this time in an earlier year', () => {

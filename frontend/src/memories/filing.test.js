@@ -1,7 +1,7 @@
-import { dayOf, filePhotos, movePhotos, removePhoto } from './filing';
+import { dayOf, filePhotos, movePhotos, removePhoto, undoBoth } from './filing';
 
 const at = (month, day, hour = 12, minute = 0) => new Date(2025, month - 1, day, hour, minute).getTime();
-const photo = (id, when) => ({ id, key: id, at: when, arrived: false });
+const photo = (id, when) => ({ id, key: id, at: when, exact: when !== null, arrived: false });
 const max = { id: 'max', name: 'Max' };
 const walk = { id: 'w', owner: 'me', kind: 'walk', animalId: 'max', animalName: 'Max', startedAt: at(7, 14, 10), endedAt: at(7, 14, 11), photos: [], path: [], distance: 900 };
 const place = { owner: 'me', animal: max, memories: [] };
@@ -31,6 +31,37 @@ it('keeps everything in the memory it was added from', () => {
   const filed = filePhotos({ ...place, memories: [walk], into: 'w', photos: [photo('other day', at(9, 1)), photo('no date', null)] });
   expect(filed.put).toHaveLength(1);
   expect(ids(filed.put[0])).toEqual(['other day', 'no date']);
+});
+
+it('matches a walk only by a time the photo itself knows', () => {
+  const named = { ...photo('IMG-20250714-WA0003', at(7, 14, 10, 30)), exact: false };
+  expect(filePhotos({ ...place, memories: [walk], photos: [named] }).put.map(memory => memory.kind)).toEqual(['moment']);
+});
+
+it('keeps the day of the memory that photos are added to', () => {
+  const day = filePhotos({ ...place, photos: [photo('a', at(7, 14))] }).put;
+  const older = filePhotos({ ...place, memories: day, into: day[0].id, photos: [photo('b', at(2, 1, 9))] });
+  expect(older.put).toHaveLength(1);
+  expect(older.put[0].startedAt).toBe(at(7, 14, 9));
+  const lost = filePhotos({ ...place, photos: [photo('x', null)] }).put;
+  expect(filePhotos({ ...place, memories: lost, into: lost[0].id, photos: [photo('b', at(2, 1))] }).put[0].startedAt).toBe(0);
+});
+
+it('gives photos to another animal, each on its own day', () => {
+  const stored = filePhotos({ ...place, memories: [walk], photos: [photo('on', at(7, 14, 10, 30)), photo('b', at(7, 14, 10, 40))] }).put;
+  const cleo = { id: 'cleo', name: 'Cleo' };
+  const after = apply(stored, movePhotos({ ...place, memories: stored, memory: stored[0], ids: ['b'], animal: cleo }));
+  expect(after.map(memory => [memory.animalId, memory.kind, ids(memory)])).toEqual([['max', 'walk', ['on']], ['cleo', 'moment', ['b']]]);
+});
+
+it('takes back adding and answering the day in one go', () => {
+  const day = filePhotos({ ...place, photos: [photo('a', at(7, 14))] }).put;
+  const filed = filePhotos({ ...place, memories: day, photos: [photo('new', at(8, 1)), photo('x', null)] });
+  const stored = apply(day, filed);
+  const moved = movePhotos({ ...place, memories: stored, memory: stored.find(memory => !memory.startedAt), ids: ['x'], day: '2025-07-14' });
+  const after = apply(stored, moved);
+  expect(after.map(ids)).toEqual(expect.arrayContaining([['new'], ['a', 'x']]));
+  expect(apply(after, undoBoth(filed, moved))).toEqual(day);
 });
 
 it('adds the same photo only once', () => {
