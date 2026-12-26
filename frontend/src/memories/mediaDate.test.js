@@ -50,9 +50,9 @@ it.each([
   expect(await dateOf(file(['x'], name, 'image/jpeg'))).toEqual({ at: new Date(...day, 12).getTime(), exact: false, arrived });
 });
 
-it('uses the day the file reached the phone, and says so', async () => {
-  const at = new Date(2026, 8, 1, 10).getTime();
-  expect(await dateOf(file(['x'], '1000170933.jpg', 'image/jpeg', at))).toEqual({ at, exact: false, arrived: true });
+it('does not take the time of picking for a date', async () => {
+  const picked = NOW - 24 * 3600000;
+  expect(await dateOf(file(['x'], '23.jpg', 'image/jpeg', picked))).toEqual({ at: null, exact: false, arrived: false });
 });
 
 it('never guesses today: no date at all stays unknown', async () => {

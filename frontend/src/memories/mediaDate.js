@@ -3,8 +3,6 @@
 
 const EARLIEST = Date.UTC(1990, 0, 1);
 const HOUR = 3600000;
-// A file the phone cannot date is given the moment it was picked.
-const JUST_NOW_MS = 2 * 60000;
 const HEAD_BYTES = 512 * 1024;
 const EXIF_POINTER = 0x8769;
 const DATE_TAKEN = 0x9003;
@@ -83,6 +81,6 @@ export async function dateOf(file) {
   if (taken) return { at: taken, exact: true, arrived: false };
   const named = possible(dateInName(file.name));
   if (named) return { at: named, exact: false, arrived: /-WA\d|whatsapp/i.test(file.name) };
-  if (possible(file.lastModified) && Date.now() - file.lastModified > JUST_NOW_MS) return { at: file.lastModified, exact: false, arrived: true };
+  // Not `lastModified`: Android's picker puts the moment of picking there.
   return { at: null, exact: false, arrived: false };
 }
