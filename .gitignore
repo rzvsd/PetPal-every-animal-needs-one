@@ -50,3 +50,7 @@ test_reports/
 
 # PetPal test-account logins (scripts/test-accounts)
 *.local.json
+
+# Harness: reports are committed, screenshots and logs stay local
+harness/evidence/*/*
+!harness/evidence/*/*.md
