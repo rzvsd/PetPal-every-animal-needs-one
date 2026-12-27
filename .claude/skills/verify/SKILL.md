@@ -12,4 +12,4 @@ Run everything from `frontend/`. Use local or test data only: never real custome
    having run it.
 
 The settings in step 2 keep the app away from the live server and show the local demo button on the sign-in screen (Bash; in PowerShell set
-them with `$env:` first). Push messages, the camera and Memories work only in the Android dev app: say so instead of guessing.
+them with `$env:` first). Push messages, the camera and walk recording work only in the Android dev app: say so instead of guessing.
